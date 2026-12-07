@@ -1,3 +1,36 @@
+# RestEaz Web
+
+Next.js 16 frontend for the RestEaz restaurant platform: customer ordering, kitchen display, admin tables/menu, and the delivery map and checkout.
+
+## Delivery map and checkout
+
+* The delivery tab renders an interactive OpenStreetMap map with MapLibre GL JS. Pickup and destination markers, backend route geometry and the road network for the current viewport are drawn on it; routes are never computed in the browser.
+* Backend endpoints used: `POST /api/routing/route`, `GET /api/routing/network` (bounding box), `POST /api/delivery-pricing/quote`, `GET /api/restaurants/{id}/pickup-point`, plus the delivery management APIs.
+* Destination selection: click "Select on map", then click the map. The address is typed by the customer; there is no geocoding (see `GEOCODING.md`).
+* OSM raster tiles are used for development. For production, configure a tile provider that complies with the OpenStreetMap tile usage policy (or self-host tiles).
+* MapLibre's worker is served from `public/maplibre/maplibre-gl-worker.mjs` because Turbopack does not emit it. After upgrading `maplibre-gl`, copy the new worker: `Copy-Item node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs public/maplibre/maplibre-gl-worker.mjs`.
+* Commands: `npm run dev`, `npm test` (Vitest), `npx tsc --noEmit`, `npm run build`.
+
+## Admin console
+
+The staff ERP lives under `/admin` with its own application shell
+(`app/admin/layout.tsx`): a collapsible, responsive sidebar and a neutral
+enterprise design system that is separate from the customer app. The root
+layout no longer renders a global navigation bar.
+
+Implemented modules: Overview (real KPIs), Sales & Revenue (charts and
+breakdowns), Orders, Restaurants & Branches, Tables & QR (existing page),
+Kitchen Display, Menu & Categories (existing page), Inventory & Grocery,
+Suppliers & Purchases, Employees & Staff, Attendance, Salary & Payroll,
+Delivery Management (MapLibre board), Customers, Payments, Reports (CSV
+exports), Settings and Audit Logs. "Offers & Discounts" is marked **Soon**
+because no backend module exists for it.
+
+Admin API calls live in `lib/adminApi.ts` and their types in
+`lib/adminTypes.ts`; shared UI primitives are in `components/admin/`.
+
+---
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

@@ -148,8 +148,22 @@ export default function OrderPage() {
           </div>
           <div className="space-y-2 text-gray-600">
             <p><span className="font-medium">Order ID:</span> {order.id}</p>
-            <p><span className="font-medium">Table:</span> {order.tableNumber}</p>
+            <p>
+              <span className="font-medium">Fulfilment:</span>{" "}
+              {order.fulfilment === "DELIVERY" ? "Delivery" : order.fulfilment === "PICKUP" ? "Pickup" : "Dine-in"}
+              {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
+            </p>
+            {order.deliveryAddress && (
+              <p><span className="font-medium">Delivery address:</span> {order.deliveryAddress}</p>
+            )}
+            {order.deliveryFee != null && (
+              <p><span className="font-medium">Delivery fee:</span> ₹{order.deliveryFee.toFixed(2)}</p>
+            )}
             <p><span className="font-medium">Total:</span> ₹{order.totalAmount.toFixed(2)}</p>
+            <p>
+              <span className="font-medium">Payment:</span> {order.paymentMethod} · {order.paymentStatus}
+              {order.payment?.demo ? " (DEMO / MOCK; no real payment collected)" : ""}
+            </p>
             <p><span className="font-medium">Placed:</span> {new Date(order.createdAt).toLocaleString()}</p>
           </div>
         </div>

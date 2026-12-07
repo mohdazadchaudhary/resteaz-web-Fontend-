@@ -1,6 +1,8 @@
 "use client";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
-import { apiService, AddOn, Category, MenuItem as ApiMenuItem, OrderItemRequest, OrderResponse, Restaurant, Table, resolveImageUrl } from "@/lib/api";
+import dynamic from "next/dynamic";
+import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, Restaurant, Table, resolveImageUrl } from "@/lib/api";
+import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
 import { useRouter } from "next/navigation";
 import {
   QrCode,
@@ -48,6 +50,11 @@ type Order = {
 };
 type Notification = { message: string; type: "success" | "error" | "info" };
 
+const DeliveryPanel = dynamic(() => import("@/components/DeliveryPanel"), {
+  ssr: false,
+  loading: () => <div className="h-[420px] animate-pulse rounded-xl border border-stone-200 bg-stone-100" />,
+});
+
 function MenuItemImage({ imageUrl, name, className }: { imageUrl?: string | null; name: string; className: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const src = resolveImageUrl(imageUrl);
@@ -78,6 +85,10 @@ export default function App() {
 
   // Ordering mode: 'dine_in' | 'delivery' | 'pickup'
   const [orderMode, setOrderMode] = useState("dine_in");
+  const [fulfilmentRestaurantId, setFulfilmentRestaurantId] = useState<number | null>(null);
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryDestination, setDeliveryDestination] = useState<Coordinate | null>(null);
+  const [deliveryQuote, setDeliveryQuote] = useState<DeliveryPricingQuote | null>(null);
 
   // Table for Dine-In
   const tableNumber = selectedTable ? `Table ${selectedTable.tableNumber}` : "Select a table";
@@ -97,6 +108,10 @@ export default function App() {
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<number[]>([]);
   const [orderError, setOrderError] = useState<string | null>(null);
   const idempotencyKey = useRef<{ fingerprint: string; key: string } | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"COUNTER" | "UPI">("COUNTER");
+  const [demoPaymentOutcome, setDemoPaymentOutcome] = useState<"SUCCESS" | "FAILED">("SUCCESS");
+  const [paymentAttempt, setPaymentAttempt] = useState<"idle" | "processing" | "failed" | "success">("idle");
+  const [failedPaymentOrderId, setFailedPaymentOrderId] = useState<number | null>(null);
 
   // This is the single KDS queue, loaded from persisted backend orders.
   const [orders, setOrders] = useState<Order[]>([]);
@@ -151,8 +166,9 @@ export default function App() {
   const toKdsOrder = (order: OrderResponse): Order => ({
     id: `ORD-${order.id}`,
     backendId: order.id,
-    type: "dine_in",
-    table: `Table ${order.tableNumber}`,
+    type: order.fulfilment === "DELIVERY" ? "delivery" : order.fulfilment === "PICKUP" ? "pickup" : "dine_in",
+    table: order.tableNumber ? `Table ${order.tableNumber}` : null,
+    address: order.deliveryAddress ?? null,
     customer: order.customerName || "Guest",
     phone: order.customerPhone || "",
     time: new Date(order.createdAt).toLocaleTimeString(),
@@ -207,6 +223,12 @@ export default function App() {
     };
   }, [kdsRestaurantId, loadKdsOrders]);
 
+  useEffect(() => {
+    if (fulfilmentRestaurantId !== null) return;
+    const initial = selectedTable?.restaurant.id ?? restaurants[0]?.id ?? null;
+    if (initial !== null) setFulfilmentRestaurantId(initial);
+  }, [restaurants, selectedTable, fulfilmentRestaurantId]);
+
   const filteredMenuItems = useMemo(() => {
     return menuItems.filter((item) => {
       const matchesCategory =
@@ -225,12 +247,27 @@ export default function App() {
         * item.quantity, 0);
   }, [cart]);
 
-  const grandTotal = cartSubtotal;
+  const grandTotal = cartSubtotal + (orderMode === "delivery" && deliveryQuote ? deliveryQuote.finalFee : 0);
   const cartItemCount = cart.reduce((count, i) => count + i.quantity, 0);
-  const restaurant = selectedTable?.restaurant
-    ?? restaurants.find((item) => item.id === kdsRestaurantId)
-    ?? restaurants[0]
-    ?? null;
+  const restaurant = orderMode === "dine_in"
+    ? selectedTable?.restaurant
+      ?? restaurants.find((item) => item.id === kdsRestaurantId)
+      ?? restaurants[0]
+      ?? null
+    : restaurants.find((item) => item.id === fulfilmentRestaurantId)
+      ?? restaurants[0]
+      ?? null;
+  const checkoutActionLabel = paymentAttempt === "processing"
+    ? "Processing payment…"
+    : paymentMethod === "UPI" && failedPaymentOrderId !== null
+      ? "Retry Payment"
+      : paymentMethod === "UPI"
+        ? "Continue to Payment"
+        : orderMode === "dine_in"
+          ? `Place Order (${tableNumber})`
+          : orderMode === "delivery"
+            ? `Place Delivery Order (${formatCurrency(grandTotal)})`
+            : `Place Pickup Order (${formatCurrency(grandTotal)})`;
 
   const handleOpenCustomization = (item: MenuItem) => {
     setSelectedAddOnIds([]);
@@ -280,17 +317,60 @@ export default function App() {
   const [lastPlacedOrderId, setLastPlacedOrderId] = useState("");
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
+  const completeOrder = (order: OrderResponse) => {
+    idempotencyKey.current = null;
+    setFailedPaymentOrderId(null);
+    setPaymentAttempt("success");
+    setLastPlacedOrderId(String(order.id));
+    setCart([]);
+    setIsCartOpen(false);
+    setIsOrderPlacedSuccess(true);
+    void loadKdsOrders(order.restaurantId);
+  };
+
+  const handlePaymentResult = (order: OrderResponse) => {
+    if (order.paymentStatus === "SUCCESS") {
+      completeOrder(order);
+    } else if (order.paymentStatus === "FAILED") {
+      setFailedPaymentOrderId(order.id);
+      setPaymentAttempt("failed");
+    } else {
+      setLastPlacedOrderId(String(order.id));
+      setPaymentAttempt("processing");
+      setOrderError("Payment is awaiting confirmation. The order will reach the kitchen only after payment succeeds.");
+    }
+  };
+
   const handlePlaceOrder = async () => {
     if (cart.length === 0) {
       showNotification("Your tray is empty!", "error");
       return;
     }
-    if (orderMode !== "dine_in") {
-      setOrderError("Delivery and pickup are not supported by the current order API.");
+    if (orderMode === "dine_in" && !selectedTable) {
+      setOrderError("Scan a table QR code or select an active table before ordering.");
       return;
     }
-    if (!selectedTable) {
-      setOrderError("Scan a table QR code or select an active table before ordering.");
+    if (orderMode === "delivery") {
+      const validation = validateDeliveryDestination(
+        deliveryDestination?.latitude,
+        deliveryDestination?.longitude,
+        deliveryAddress,
+      );
+      if (validation) {
+        setOrderError(validation);
+        return;
+      }
+      if (fulfilmentRestaurantId === null) {
+        setOrderError("Select a restaurant for delivery.");
+        return;
+      }
+      if (!deliveryQuote) {
+        setOrderError("Waiting for the delivery fee quote. Try again in a moment.");
+        return;
+      }
+    }
+    if (orderMode === "pickup" && fulfilmentRestaurantId === null) {
+      setOrderError("Select a restaurant for pickup.");
       return;
     }
     const unavailableItem = cart.find((entry) => {
@@ -304,32 +384,73 @@ export default function App() {
 
     setIsPlacingOrder(true);
     setOrderError(null);
+    setPaymentAttempt(paymentMethod === "UPI" ? "processing" : "idle");
+    if (paymentMethod === "UPI" && failedPaymentOrderId !== null) {
+      try {
+        const order = await apiService.retryOrderPayment(failedPaymentOrderId, demoPaymentOutcome);
+        handlePaymentResult(order);
+      } catch (error) {
+        setPaymentAttempt("failed");
+        setOrderError(error instanceof Error ? error.message : "Unable to retry payment.");
+      } finally {
+        setIsPlacingOrder(false);
+      }
+      return;
+    }
+
     const items: OrderItemRequest[] = cart.map(({ menuItem, quantity, addOns }) => ({
       menuItemId: menuItem.id,
       quantity,
       addOns: addOns.map((addOn) => ({ addOnId: addOn.id, quantity: 1 })),
     }));
-    const fingerprint = JSON.stringify({ tableId: selectedTable.id, items });
+    const fingerprint = JSON.stringify({
+      mode: orderMode,
+      tableId: selectedTable?.id ?? null,
+      restaurantId: orderMode === "dine_in" ? selectedTable?.restaurant.id ?? null : fulfilmentRestaurantId,
+      address: orderMode === "delivery" ? deliveryAddress.trim() : null,
+      destination: orderMode === "delivery" ? deliveryDestination : null,
+      items,
+      paymentMethod,
+    });
     if (idempotencyKey.current?.fingerprint !== fingerprint) {
       idempotencyKey.current = { fingerprint, key: crypto.randomUUID() };
     }
     try {
-      const order = await apiService.createOrder({
-        qrToken: selectedTable.qrToken,
-        idempotencyKey: idempotencyKey.current.key,
-        restaurantId: selectedTable.restaurant.id,
-        tableId: selectedTable.id,
-        items,
-      });
-      idempotencyKey.current = null;
-      setLastPlacedOrderId(String(order.id));
-      setCart([]);
-      setIsCartOpen(false);
-      setIsOrderPlacedSuccess(true);
-      void loadKdsOrders(order.restaurantId);
+      const orderRequest: OrderRequest = orderMode === "dine_in"
+        ? {
+            qrToken: selectedTable!.qrToken,
+            idempotencyKey: idempotencyKey.current.key,
+            restaurantId: selectedTable!.restaurant.id,
+            tableId: selectedTable!.id,
+            fulfilment: "DINE_IN",
+            paymentMethod,
+            items,
+          }
+        : {
+            idempotencyKey: idempotencyKey.current.key,
+            restaurantId: fulfilmentRestaurantId!,
+            fulfilment: orderMode === "delivery" ? "DELIVERY" : "PICKUP",
+            paymentMethod,
+            items,
+            ...(orderMode === "delivery" && deliveryDestination
+              ? {
+                  deliveryAddress: deliveryAddress.trim(),
+                  deliveryLatitude: deliveryDestination.latitude,
+                  deliveryLongitude: deliveryDestination.longitude,
+                }
+              : {}),
+          };
+      const order = await apiService.createOrder(orderRequest);
+      if (paymentMethod === "UPI") {
+        const paymentResponse = await apiService.initiatePayment(order.id, demoPaymentOutcome);
+        handlePaymentResult(paymentResponse);
+      } else {
+        completeOrder(order);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to place order.";
       setOrderError(message);
+      setPaymentAttempt("idle");
       void apiService.getMenu().then(setMenuItems).catch((refreshError: unknown) => {
         setMenuError(refreshError instanceof Error ? refreshError.message : "Unable to load menu.");
       });
@@ -637,19 +758,44 @@ export default function App() {
               )}
 
               {orderMode === "delivery" && (
-                <div className="bg-stone-50 border border-stone-200 p-3 rounded-xl text-xs text-stone-600">
-                  Delivery checkout is not supported by the current order API.
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs text-stone-600">
+                    <Bike className="h-4 w-4 text-amber-600" />
+                    <span>
+                      Pick a restaurant and set the customer location on the map. The backend
+                      plans the road route and calculates the delivery fee.
+                    </span>
+                  </div>
+                  <DeliveryPanel
+                    restaurants={restaurants}
+                    restaurantId={fulfilmentRestaurantId}
+                    onRestaurantChange={setFulfilmentRestaurantId}
+                    cartSubtotal={cartSubtotal}
+                    destination={deliveryDestination}
+                    onDestinationChange={setDeliveryDestination}
+                    address={deliveryAddress}
+                    onAddressChange={setDeliveryAddress}
+                    onQuoteChange={setDeliveryQuote}
+                  />
                 </div>
               )}
 
               {orderMode === "pickup" && (
-                <div className="flex items-center justify-between bg-stone-50 border border-stone-200 p-3 rounded-xl text-xs text-stone-700">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs text-stone-700">
                   <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-amber-600" />
-                    <span>
-                      Pickup checkout is not supported by the current order API.
-                    </span>
+                    <Clock className="h-4 w-4 text-amber-600" />
+                    <span>Collect your order at the restaurant. Choose the pickup restaurant:</span>
                   </div>
+                  <select
+                    value={fulfilmentRestaurantId ?? ""}
+                    onChange={(event) => setFulfilmentRestaurantId(Number(event.target.value))}
+                    className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-medium text-stone-900"
+                  >
+                    {restaurants.length === 0 && <option value="">No active restaurant</option>}
+                    {restaurants.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>
@@ -937,9 +1083,9 @@ export default function App() {
                         </span>
                         <span className="block text-[10px] font-semibold text-stone-500 mt-1">
                           {order.type === "dine_in"
-                            ? `🍽️ ${order.table}`
+                            ? `🍽️ ${order.table ?? "Dine-In"}`
                             : order.type === "delivery"
-                              ? "🛵 Local Delivery"
+                              ? "🛵 Delivery"
                               : "🛍️ Pick Up"}
                         </span>
                       </div>
@@ -1262,10 +1408,101 @@ export default function App() {
                   })
                 )}
 
-                {orderMode === "dine_in" && cart.length > 0 && (
-                  <p className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
-                    Payment status starts as unpaid
-                  </p>
+                {cart.length > 0 && (
+                  <section className="space-y-2 rounded-xl border border-stone-200 p-3" aria-labelledby="payment-method-heading">
+                    <h4 id="payment-method-heading" className="text-sm font-bold text-stone-900">
+                      Payment Method
+                    </h4>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 p-3">
+                      <input
+                        type="radio"
+                        name="payment-method"
+                        value="COUNTER"
+                        checked={paymentMethod === "COUNTER"}
+                        onChange={() => {
+                          setPaymentMethod("COUNTER");
+                          setFailedPaymentOrderId(null);
+                          setPaymentAttempt("idle");
+                        }}
+                        className="mt-0.5 accent-amber-600"
+                      />
+                      <span>
+                        <span className="block text-xs font-semibold text-stone-900">Pay at Counter</span>
+                        <span className="mt-1 block text-xs text-stone-600">
+                          Pay when you collect your order at the restaurant counter.
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 p-3">
+                      <input
+                        type="radio"
+                        name="payment-method"
+                        value="UPI"
+                        checked={paymentMethod === "UPI"}
+                        onChange={() => {
+                          setPaymentMethod("UPI");
+                          setPaymentAttempt("idle");
+                        }}
+                        className="mt-0.5 accent-amber-600"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-stone-900">Pay Now with UPI</span>
+                        <span className="mt-1 flex items-center justify-between text-xs text-stone-600">
+                          <span>Amount to pay</span>
+                          <strong className="text-stone-900">₹{grandTotal.toFixed(2)}</strong>
+                        </span>
+                      </span>
+                    </label>
+
+                    {paymentMethod === "UPI" && (
+                      <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                        <p className="text-xs font-bold text-amber-950">DEMO / MOCK PAYMENT</p>
+                        <p className="text-xs text-amber-900">
+                          Razorpay credentials are not configured. No real payment will be collected; this demo simulates the provider response.
+                        </p>
+                        <label className="flex items-center justify-between gap-2 text-xs text-amber-950">
+                          <span>Simulated result</span>
+                          <select
+                            aria-label="Demo payment result"
+                            value={demoPaymentOutcome}
+                            onChange={(event) => setDemoPaymentOutcome(event.target.value as "SUCCESS" | "FAILED")}
+                            className="rounded border border-amber-300 bg-white px-2 py-1 text-stone-900"
+                          >
+                            <option value="SUCCESS">Success</option>
+                            <option value="FAILED">Failure</option>
+                          </select>
+                        </label>
+                        <p className="text-[11px] text-amber-900">
+                          This is only a demo control, not a payment screen. Real Razorpay Checkout can replace this handoff later.
+                        </p>
+                      </div>
+                    )}
+
+                    {paymentAttempt === "processing" && !isPlacingOrder && paymentMethod === "UPI" && (
+                      <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                        {orderError}
+                        {lastPlacedOrderId && (
+                          <button
+                            onClick={() => router.push(`/order/${lastPlacedOrderId}`)}
+                            className="ml-1 font-semibold underline"
+                          >
+                            Track payment status
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {paymentAttempt === "failed" && paymentMethod === "UPI" && (
+                      <div role="alert" className="space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                        <p className="font-semibold">Demo payment failed. No payment was collected and the order was not sent to the kitchen.</p>
+                        {orderError && <p>{orderError}</p>}
+                        {failedPaymentOrderId !== null && (
+                          <p>You can retry payment without creating a duplicate order.</p>
+                        )}
+                      </div>
+                    )}
+                  </section>
                 )}
               </div>
 
@@ -1279,6 +1516,25 @@ export default function App() {
                         ₹{cartSubtotal.toFixed(2)}
                       </span>
                     </div>
+                    {orderMode === "delivery" && (
+                      <>
+                        <div className="flex justify-between">
+                          <span>
+                            Delivery
+                            {deliveryQuote ? ` (${formatDistance(deliveryQuote.distanceMeters)})` : ""}
+                          </span>
+                          <span className="font-semibold text-stone-900">
+                            {deliveryQuote ? formatCurrency(deliveryQuote.finalFee) : "Select location"}
+                          </span>
+                        </div>
+                        {deliveryQuote && deliveryQuote.discount > 0 && (
+                          <div className="flex justify-between text-emerald-700">
+                            <span>Delivery discount</span>
+                            <span className="font-semibold">-{formatCurrency(deliveryQuote.discount)}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                     <div className="flex justify-between text-sm font-extrabold text-stone-950 pt-2 border-t border-stone-200">
                       <span>Total Due</span>
                       <span className="text-amber-700">
@@ -1289,16 +1545,11 @@ export default function App() {
 
                   <button
                     onClick={handlePlaceOrder}
-                    disabled={isPlacingOrder || !selectedTable || orderMode !== "dine_in"}
+                    disabled={isPlacingOrder || (paymentAttempt === "processing" && !isPlacingOrder)
+                      || (orderMode === "dine_in" && !selectedTable)}
                     className="w-full py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-lg shadow-amber-600/30 transition flex items-center justify-center gap-2"
                   >
-                    <span>
-                      {orderMode === "dine_in"
-                        ? `Send Order to Kitchen (${tableNumber})`
-                        : orderMode === "delivery"
-                          ? "Delivery unavailable"
-                          : "Pickup unavailable"}
-                    </span>
+                    <span>{checkoutActionLabel}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   {orderError && (
@@ -1331,16 +1582,47 @@ export default function App() {
             </div>
 
             <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600 text-left space-y-1">
-              <div className="flex justify-between">
-                <span>Table:</span>
-                <strong className="text-stone-900">
-                  {selectedTable?.tableNumber}
-                </strong>
-              </div>
+              {orderMode === "dine_in" ? (
+                <div className="flex justify-between">
+                  <span>Table:</span>
+                  <strong className="text-stone-900">
+                    {selectedTable?.tableNumber}
+                  </strong>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-between">
+                    <span>Fulfilment:</span>
+                    <strong className="text-stone-900">
+                      {orderMode === "delivery" ? "Delivery" : "Pickup"}
+                    </strong>
+                  </div>
+                  {orderMode === "delivery" && (
+                    <>
+                      <div className="flex justify-between gap-4">
+                        <span>Address:</span>
+                        <strong className="text-right text-stone-900">{deliveryAddress}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Delivery fee:</span>
+                        <strong className="text-stone-900">
+                          {formatCurrency(deliveryQuote?.finalFee ?? 0)}
+                        </strong>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
               <div className="flex justify-between">
                 <span>Order status:</span>
                 <strong className="text-stone-900 capitalize">
                   Pending
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Payment:</span>
+                <strong className="text-stone-900">
+                  {paymentMethod === "COUNTER" ? "COUNTER · PENDING" : "UPI · SUCCESS (DEMO)"}
                 </strong>
               </div>
             </div>
@@ -1371,6 +1653,11 @@ export default function App() {
           </p>
           <p className="text-[11px]">
             Order from the restaurant menu using an active table QR code.
+          </p>
+          <p className="text-[11px]">
+            <a href="/admin" className="font-semibold text-stone-500 underline underline-offset-2 hover:text-stone-800">
+              Staff / Admin console
+            </a>
           </p>
         </div>
       </footer>

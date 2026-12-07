@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
 export function resolveImageUrl(imageUrl?: string | null): string | undefined {
   if (!imageUrl) return undefined;
@@ -14,6 +14,8 @@ export interface Restaurant {
   name: string;
   address?: string;
   phone?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   active: boolean;
 }
 
@@ -103,13 +105,22 @@ export interface OrderItemRequest {
 }
 
 export interface OrderRequest {
-  qrToken: string;
+  qrToken?: string;
   idempotencyKey: string;
   restaurantId: number;
-  tableId: number;
+  tableId?: number;
   customerName?: string;
   customerPhone?: string;
+  paymentMethod: 'COUNTER' | 'UPI';
+  fulfilment?: 'DINE_IN' | 'DELIVERY' | 'PICKUP';
+  deliveryAddress?: string;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
   items: OrderItemRequest[];
+}
+
+export interface PaymentAttemptRequest {
+  demoPaymentOutcome?: 'SUCCESS' | 'FAILED';
 }
 
 export interface OrderItemResponse {
@@ -132,16 +143,173 @@ export interface OrderItemAddOnResponse {
 export interface OrderResponse {
   id: number;
   restaurantId: number;
-  tableId: number;
-  tableNumber: string;
+  tableId?: number | null;
+  tableNumber?: string | null;
+  fulfilment: 'DINE_IN' | 'DELIVERY' | 'PICKUP';
   status: string;
   paymentStatus: string;
+  paymentMethod: 'COUNTER' | 'UPI';
+  payment?: PaymentResponse;
   customerName?: string;
   customerPhone?: string;
+  deliveryAddress?: string | null;
+  deliveryLatitude?: number | null;
+  deliveryLongitude?: number | null;
+  deliveryFee?: number | null;
   totalAmount: number;
   createdAt: string;
   updatedAt: string;
   items: OrderItemResponse[];
+}
+
+export interface PaymentResponse {
+  id: number;
+  amount: number;
+  currency: string;
+  method: 'COUNTER' | 'UPI';
+  provider: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  providerSignature?: string;
+  status: string;
+  demo: boolean;
+}
+
+export interface RoutePoint {
+  latitude: number;
+  longitude: number;
+}
+
+export type RoutePreference = 'SHORTEST_DISTANCE' | 'FASTEST_TIME';
+
+export interface RouteRequest {
+  originLatitude: number;
+  originLongitude: number;
+  destinationLatitude: number;
+  destinationLongitude: number;
+  preference?: RoutePreference;
+}
+
+export interface RouteLeg {
+  step: number;
+  instruction: string;
+  roadName: string;
+  from: RoutePoint;
+  to: RoutePoint;
+  distanceMeters: number;
+  durationSeconds: number;
+}
+
+export interface RouteResult {
+  origin: RoutePoint;
+  destination: RoutePoint;
+  snappedOrigin: RoutePoint;
+  snappedDestination: RoutePoint;
+  preference: RoutePreference;
+  provider: string;
+  legs: RouteLeg[];
+  geometry: RoutePoint[];
+  distanceMeters: number;
+  durationSeconds: number;
+}
+
+export interface RoadNetworkNode {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface RoadNetworkEdge {
+  id: number;
+  fromNodeId: number;
+  toNodeId: number;
+  roadName?: string | null;
+  distanceMeters: number;
+  speedKph: number;
+  bidirectional: boolean;
+}
+
+export interface RoadNetwork {
+  nodes: RoadNetworkNode[];
+  edges: RoadNetworkEdge[];
+}
+
+export interface BoundingBox {
+  minLatitude: number;
+  minLongitude: number;
+  maxLatitude: number;
+  maxLongitude: number;
+}
+
+export type DeliveryStatus =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'EN_ROUTE'
+  | 'PICKED_UP'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export interface DeliveryRequest {
+  orderId?: number;
+  restaurantId?: number;
+  destinationAddress: string;
+  destinationLatitude: number;
+  destinationLongitude: number;
+  routePreference?: RoutePreference;
+  courierName?: string;
+  courierPhone?: string;
+}
+
+export interface DeliveryStatusRequest {
+  status: DeliveryStatus;
+  courierName?: string;
+  courierPhone?: string;
+}
+
+export interface DeliveryResponse {
+  id: number;
+  orderId?: number | null;
+  restaurantId: number;
+  destinationAddress: string;
+  destinationLatitude: number;
+  destinationLongitude: number;
+  status: DeliveryStatus;
+  routePreference: RoutePreference;
+  routingProvider: string;
+  plannedDistanceMeters: number;
+  estimatedDurationSeconds: number;
+  estimatedMinutes: number;
+  courierName?: string | null;
+  courierPhone?: string | null;
+  geometry: RoutePoint[];
+  createdAt: string;
+  updatedAt: string;
+  dispatchedAt?: string | null;
+  deliveredAt?: string | null;
+}
+
+export interface DeliveryPricingRequest {
+  restaurantId: number;
+  destinationLatitude: number;
+  destinationLongitude: number;
+  orderSubtotal?: number;
+}
+
+export interface DeliveryPricingQuote {
+  restaurantId: number;
+  distanceMeters: number;
+  distanceKilometers: number;
+  durationSeconds: number;
+  estimatedMinutes: number;
+  baseFee: number;
+  includedKilometers: number;
+  billableKilometers: number;
+  additionalDistanceFee: number;
+  discount: number;
+  finalFee: number;
+  currency: string;
+  routingProvider: string;
 }
 
 class ApiService {
@@ -163,7 +331,14 @@ class ApiService {
       throw new Error(errorText || `HTTP error! status: ${response.status}`);
     }
 
-    return response.json();
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    const responseText = await response.text();
+    if (!responseText) {
+      return undefined as T;
+    }
+    return JSON.parse(responseText) as T;
   }
 
   // Table APIs
@@ -196,6 +371,10 @@ class ApiService {
 
   async getRestaurant(id: number): Promise<Restaurant> {
     return this.request<Restaurant>(`/api/restaurants/${id}`);
+  }
+
+  async getRestaurantPickupPoint(id: number): Promise<RoutePoint> {
+    return this.request<RoutePoint>(`/api/restaurants/${id}/pickup-point`);
   }
 
   // Menu APIs
@@ -309,6 +488,26 @@ class ApiService {
     });
   }
 
+  async retryOrderPayment(
+    orderId: number,
+    demoPaymentOutcome?: 'SUCCESS' | 'FAILED'
+  ): Promise<OrderResponse> {
+    return this.request<OrderResponse>(`/api/orders/${orderId}/payment/retry`, {
+      method: 'POST',
+      body: JSON.stringify({ demoPaymentOutcome }),
+    });
+  }
+
+  async initiatePayment(
+    orderId: number,
+    demoPaymentOutcome?: 'SUCCESS' | 'FAILED'
+  ): Promise<OrderResponse> {
+    return this.request<OrderResponse>(`/api/payments/orders/${orderId}`, {
+      method: 'POST',
+      body: JSON.stringify({ demoPaymentOutcome } satisfies PaymentAttemptRequest),
+    });
+  }
+
   async getOrderById(id: number): Promise<OrderResponse> {
     return this.request<OrderResponse>(`/api/orders/${id}`);
   }
@@ -331,6 +530,69 @@ class ApiService {
   async cancelOrder(id: number): Promise<OrderResponse> {
     return this.request<OrderResponse>(`/api/orders/${id}/cancel`, {
       method: 'POST',
+    });
+  }
+
+  // Routing APIs
+  async planRoute(request: RouteRequest): Promise<RouteResult> {
+    return this.request<RouteResult>('/api/routing/route', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async getRoadNetwork(box?: BoundingBox): Promise<RoadNetwork> {
+    const query = box
+      ? `?minLatitude=${box.minLatitude}&minLongitude=${box.minLongitude}` +
+        `&maxLatitude=${box.maxLatitude}&maxLongitude=${box.maxLongitude}`
+      : '';
+    return this.request<RoadNetwork>(`/api/routing/network${query}`);
+  }
+
+  // Delivery APIs
+  async createDelivery(request: DeliveryRequest): Promise<DeliveryResponse> {
+    return this.request<DeliveryResponse>('/api/deliveries', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async getDelivery(id: number): Promise<DeliveryResponse> {
+    return this.request<DeliveryResponse>(`/api/deliveries/${id}`);
+  }
+
+  async getDeliveryByOrder(orderId: number): Promise<DeliveryResponse> {
+    return this.request<DeliveryResponse>(`/api/deliveries/order/${orderId}`);
+  }
+
+  async getRestaurantDeliveries(restaurantId: number): Promise<DeliveryResponse[]> {
+    return this.request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`);
+  }
+
+  async getActiveDeliveries(): Promise<DeliveryResponse[]> {
+    return this.request<DeliveryResponse[]>('/api/deliveries/active');
+  }
+
+  async updateDeliveryStatus(
+    id: number,
+    request: DeliveryStatusRequest
+  ): Promise<DeliveryResponse> {
+    return this.request<DeliveryResponse>(`/api/deliveries/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async recalculateDeliveryRoute(id: number): Promise<DeliveryResponse> {
+    return this.request<DeliveryResponse>(`/api/deliveries/${id}/recalculate`, {
+      method: 'POST',
+    });
+  }
+
+  async getDeliveryQuote(request: DeliveryPricingRequest): Promise<DeliveryPricingQuote> {
+    return this.request<DeliveryPricingQuote>('/api/delivery-pricing/quote', {
+      method: 'POST',
+      body: JSON.stringify(request),
     });
   }
 }
