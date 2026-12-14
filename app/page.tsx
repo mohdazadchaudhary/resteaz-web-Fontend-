@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from "react"
 import dynamic from "next/dynamic";
 import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, Restaurant, Table, resolveImageUrl } from "@/lib/api";
 import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
+import { getAuthToken } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import {
   QrCode,
@@ -89,6 +90,11 @@ export default function App() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryDestination, setDeliveryDestination] = useState<Coordinate | null>(null);
   const [deliveryQuote, setDeliveryQuote] = useState<DeliveryPricingQuote | null>(null);
+  const [staffLoggedIn, setStaffLoggedIn] = useState(false);
+
+  useEffect(() => {
+    setStaffLoggedIn(Boolean(getAuthToken()));
+  }, []);
 
   // Table for Dine-In
   const tableNumber = selectedTable ? `Table ${selectedTable.tableNumber}` : "Select a table";
@@ -1002,6 +1008,12 @@ export default function App() {
               <p className="text-xs text-stone-400 mt-1">
                 Live order queue for orders placed from active table QR codes.
               </p>
+              {!staffLoggedIn && (
+                <p className="mt-1 text-[11px] font-semibold text-amber-400">
+                  Staff sign-in is required to change order status.{" "}
+                  <a href="/admin/login" className="underline underline-offset-2">Sign in</a>
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <label htmlFor="kds-restaurant" className="text-xs text-stone-300">Restaurant</label>
@@ -1144,7 +1156,7 @@ export default function App() {
                       ₹{order.total.toFixed(2)}
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <fieldset disabled={!staffLoggedIn} className="flex items-center gap-1">
                       {order.status === "pending" && (
                         <button
                           onClick={() =>
@@ -1193,7 +1205,7 @@ export default function App() {
                       {order.status === "cancelled" && (
                         <span className="text-[11px] font-bold text-red-600">Cancelled</span>
                       )}
-                    </div>
+                    </fieldset>
                   </div>
                 </div>
               );

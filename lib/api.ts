@@ -1,4 +1,18 @@
+import { getAuthToken } from "./auth";
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+
+/** Normalizes Spring error bodies into a readable message. */
+export async function readErrorMessage(response: Response): Promise<string> {
+  const text = await response.text();
+  if (!text) return `HTTP error! status: ${response.status}`;
+  try {
+    const parsed = JSON.parse(text) as { message?: string; error?: string };
+    return parsed.message ?? parsed.error ?? text;
+  } catch {
+    return text;
+  }
+}
 
 export function resolveImageUrl(imageUrl?: string | null): string | undefined {
   if (!imageUrl) return undefined;
@@ -318,17 +332,18 @@ class ApiService {
     options: RequestInit = {}
   ): Promise<T> {
     const url = `${API_BASE_URL}${endpoint}`;
+    const token = getAuthToken();
     const response = await fetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP error! status: ${response.status}`);
+      throw new Error(await readErrorMessage(response));
     }
 
     if (response.status === 204) {
@@ -443,6 +458,7 @@ class ApiService {
     const response = await fetch(`${API_BASE_URL}/api/menu/images`, {
       method: 'POST',
       body: formData,
+      headers: getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : undefined,
     });
 
     if (!response.ok) {

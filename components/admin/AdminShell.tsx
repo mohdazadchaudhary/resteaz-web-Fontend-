@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BarChart3,
   Bike,
@@ -13,6 +13,7 @@ import {
   ClipboardList,
   CreditCard,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   Percent,
@@ -28,6 +29,8 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { adminApi } from "@/lib/adminApi";
+import { clearAuth, getAuthUser, type AuthUser, type StaffRole } from "@/lib/auth";
 
 interface NavItem {
   href?: string;
@@ -93,10 +96,50 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const ADMIN_ONLY_PATHS = [
+  "/admin/employees",
+  "/admin/attendance",
+  "/admin/payroll",
+  "/admin/settings",
+  "/admin/audit",
+];
+
+/** Role-based visibility for the admin navigation (the backend enforces the same rules). */
+function canAccess(href: string, role?: StaffRole): boolean {
+  if (!role) return false;
+  if (role === "ADMIN") return true;
+  if (ADMIN_ONLY_PATHS.some((path) => href === path || href.startsWith(`${path}/`))) return false;
+  if (role === "KITCHEN") return href === "/admin/kitchen";
+  return true;
+}
+
 export default function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // AdminShell is only mounted on the client after the auth gate, so a lazy
+  // initializer is safe and avoids an extra render.
+  const [user] = useState<AuthUser | null>(() => getAuthUser());
+
+  useEffect(() => {
+    if (user?.role === "KITCHEN" && pathname === "/admin") {
+      router.replace("/admin/kitchen");
+    }
+  }, [user, pathname, router]);
+
+  const logout = async () => {
+    await adminApi.logout().catch(() => undefined);
+    clearAuth();
+    router.replace("/admin/login");
+  };
+
+  const visibleGroups = NAV_GROUPS
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.href || canAccess(item.href, user?.role)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const flatItems = NAV_GROUPS.flatMap((group) => group.items);
   const currentLabel = flatItems.find((item) =>
@@ -123,7 +166,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.title}>
               {showLabels && (
                 <p className="px-2 pb-1 text-[9px] font-bold uppercase tracking-[0.14em] text-stone-400">
@@ -226,9 +269,22 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-2 text-[11px] text-stone-500">
-            <span className="hidden rounded-full border border-stone-200 bg-white px-2.5 py-1 font-semibold sm:inline">
-              Staff console
-            </span>
+            {user && (
+              <span className="hidden items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-700 sm:inline-flex">
+                {user.username}
+                <span className="rounded bg-stone-900 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                  {user.role}
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-600 transition hover:bg-stone-100"
+            >
+              <LogOut className="h-3 w-3" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
           </div>
         </header>
 

@@ -29,6 +29,10 @@ because no backend module exists for it.
 Admin API calls live in `lib/adminApi.ts` and their types in
 `lib/adminTypes.ts`; shared UI primitives are in `components/admin/`.
 
+Staff sign in at `/admin/login`. Sessions are tab-scoped in `sessionStorage` and
+sent as bearer tokens; roles (`ADMIN`, `MANAGER`, `KITCHEN`) filter the sidebar,
+and staff accounts are managed in Settings (ADMIN only).
+
 ---
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).

@@ -2,16 +2,19 @@
 
 import { API_BASE_URL } from "@/lib/api";
 import { Card, PageHeader } from "@/components/admin/ui";
+import StaffUsersCard from "@/components/admin/StaffUsersCard";
 
 export default function AdminSettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
         title="Settings"
-        description="Runtime configuration visible to the admin console. There is no settings write API yet; values are managed through environment configuration."
+        description="Runtime configuration visible to the admin console and staff account management."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <StaffUsersCard />
+
         <Card title="API connection">
           <dl className="space-y-1 text-xs text-stone-600">
             <div className="flex justify-between gap-2"><dt>Frontend API base URL</dt><dd className="font-mono text-stone-900">{API_BASE_URL}</dd></div>

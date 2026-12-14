@@ -1,9 +1,11 @@
 import {
   API_BASE_URL,
+  readErrorMessage,
   type DeliveryResponse,
   type DeliveryStatusRequest,
   type Restaurant,
 } from "./api";
+import { getAuthToken, type AuthUser, type LoginResponse } from "./auth";
 import type {
   AdminOverview,
   AttendanceRecord,
@@ -42,16 +44,17 @@ function query(params: Record<string, string | number | undefined | null>): stri
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getAuthToken();
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
   });
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `HTTP error! status: ${response.status}`);
+    throw new Error(await readErrorMessage(response));
   }
   if (response.status === 204) {
     return undefined as T;
@@ -65,6 +68,26 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
  * lib/api.ts so the two surfaces remain separate.
  */
 export const adminApi = {
+  // Authentication and staff users
+  login: (username: string, password: string) =>
+    request<LoginResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  getCurrentUser: () => request<AuthUser>("/api/auth/me"),
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
+  getUsers: () => request<AuthUser[]>("/api/admin/users"),
+  createUser: (username: string, password: string, role: string) =>
+    request<AuthUser>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify({ username, password, role }),
+    }),
+  updateUser: (id: number, role?: string, active?: boolean) =>
+    request<AuthUser>(`/api/admin/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role, active }),
+    }),
+
   // Analytics
   getOverview: () => request<AdminOverview>("/api/admin/analytics/overview"),
   getSales: (from?: string, to?: string) =>
