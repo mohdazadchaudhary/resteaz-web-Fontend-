@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, UserPlus } from "lucide-react";
 import { adminApi } from "@/lib/adminApi";
-import { hasRole, type AuthUser, type StaffRole } from "@/lib/auth";
+import { hasRole, getAuthUser, type AuthUser, type StaffRole } from "@/lib/auth";
 import {
   Badge,
   Card,
@@ -87,6 +87,23 @@ export default function StaffUsersCard() {
     }
   };
 
+  const remove = async (user: AuthUser) => {
+    if (!window.confirm(`Delete staff user "${user.username}"? Their sessions will be revoked.`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await adminApi.deleteUser(user.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the account.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const currentUsername = getAuthUser()?.username;
+
   return (
     <Card
       title="Staff users & roles"
@@ -141,9 +158,19 @@ export default function StaffUsersCard() {
                   </Badge>
                 </td>
                 <td className="py-2 text-right">
-                  <button onClick={() => void toggleActive(user)} disabled={busy} className="rounded-md border border-stone-300 px-2 py-1 text-[10px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50">
-                    {user.active ? "Disable" : "Enable"}
-                  </button>
+                  <div className="flex justify-end gap-1">
+                    <button onClick={() => void toggleActive(user)} disabled={busy} className="rounded-md border border-stone-300 px-2 py-1 text-[10px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50">
+                      {user.active ? "Disable" : "Enable"}
+                    </button>
+                    <button
+                      onClick={() => void remove(user)}
+                      disabled={busy || user.username === currentUsername}
+                      title={user.username === currentUsername ? "You cannot delete your own account" : "Delete account"}
+                      className="rounded-md bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

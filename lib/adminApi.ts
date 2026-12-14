@@ -87,6 +87,8 @@ export const adminApi = {
       method: "PATCH",
       body: JSON.stringify({ role, active }),
     }),
+  deleteUser: (id: number) =>
+    request<void>(`/api/admin/users/${id}`, { method: "DELETE" }),
 
   // Analytics
   getOverview: () => request<AdminOverview>("/api/admin/analytics/overview"),
