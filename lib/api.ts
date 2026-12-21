@@ -256,6 +256,15 @@ export interface BoundingBox {
   maxLongitude: number;
 }
 
+export interface PublicTableSession {
+  sessionId: number;
+  tableId: number;
+  tableNumber: string;
+  status: 'OPEN' | 'BILL_REQUESTED' | 'SETTLED' | 'CANCELLED';
+  billTotal: number;
+  orderCount: number;
+}
+
 export type DeliveryStatus =
   | 'PENDING'
   | 'ASSIGNED'
@@ -376,6 +385,16 @@ class ApiService {
     return this.request<Table>(`/api/tables/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify(request),
+    });
+  }
+
+  async getTableSession(qrToken: string): Promise<PublicTableSession> {
+    return this.request<PublicTableSession>(`/api/tables/${qrToken}/session`);
+  }
+
+  async requestTableBill(qrToken: string): Promise<PublicTableSession> {
+    return this.request<PublicTableSession>(`/api/tables/${qrToken}/request-bill`, {
+      method: 'POST',
     });
   }
 

@@ -30,6 +30,7 @@ import type {
   StockAdjustmentRequest,
   Supplier,
   SupplierRequest,
+  TableSessionRecord,
 } from "./adminTypes";
 
 function query(params: Record<string, string | number | undefined | null>): string {
@@ -178,10 +179,24 @@ export const adminApi = {
   getAuditLogs: (entityType?: string, limit = 100) =>
     request<AuditLogEntry[]>(`/api/admin/audit-logs${query({ entityType, limit })}`),
 
+  // Table sessions and billing
+  getTableSessions: (activeOnly = true) =>
+    request<TableSessionRecord[]>(`/api/admin/table-sessions?activeOnly=${activeOnly}`),
+  getTableSession: (id: number) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}`),
+  requestTableBill: (id: number) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}/request-bill`, { method: "POST" }),
+  settleTableSession: (id: number, paymentMethod: string, reference?: string) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}/settle`, {
+      method: "POST",
+      body: JSON.stringify({ paymentMethod, reference }),
+    }),
+  cancelTableSession: (id: number) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}/cancel`, { method: "POST" }),
+
   // Delivery
   getRestaurantDeliveries: (restaurantId: number) =>
-    request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`),
-  getActiveDeliveries: () => request<DeliveryResponse[]>("/api/deliveries/active"),
+    request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`),  getActiveDeliveries: () => request<DeliveryResponse[]>("/api/deliveries/active"),
   updateDeliveryStatus: (id: number, body: DeliveryStatusRequest) =>
     request<DeliveryResponse>(`/api/deliveries/${id}/status`, {
       method: "PATCH",

@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
-import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, Restaurant, Table, resolveImageUrl } from "@/lib/api";
+import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, PublicTableSession, Restaurant, Table, resolveImageUrl } from "@/lib/api";
 import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
 import { getAuthToken } from "@/lib/auth";
 import { useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ import {
   Leaf,
   Store,
   RefreshCw,
+  ReceiptText,
 } from "lucide-react";
 
 type MenuItem = ApiMenuItem;
@@ -91,6 +92,23 @@ export default function App() {
   const [deliveryDestination, setDeliveryDestination] = useState<Coordinate | null>(null);
   const [deliveryQuote, setDeliveryQuote] = useState<DeliveryPricingQuote | null>(null);
   const [staffLoggedIn, setStaffLoggedIn] = useState(false);
+  const [tableBill, setTableBill] = useState<PublicTableSession | null>(null);
+
+  const loadTableBill = useCallback(async (qrToken: string) => {
+    try {
+      setTableBill(await apiService.getTableSession(qrToken));
+    } catch {
+      setTableBill(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedTable || orderMode !== "dine_in") {
+      setTableBill(null);
+      return;
+    }
+    void loadTableBill(selectedTable.qrToken);
+  }, [selectedTable, orderMode, loadTableBill]);
 
   useEffect(() => {
     setStaffLoggedIn(Boolean(getAuthToken()));
@@ -332,6 +350,17 @@ export default function App() {
     setIsCartOpen(false);
     setIsOrderPlacedSuccess(true);
     void loadKdsOrders(order.restaurantId);
+    if (selectedTable) void loadTableBill(selectedTable.qrToken);
+  };
+
+  const requestTableBill = async () => {
+    if (!selectedTable) return;
+    try {
+      setTableBill(await apiService.requestTableBill(selectedTable.qrToken));
+      showNotification("Bill requested. Staff have been notified.", "success");
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : "Could not request the bill.", "error");
+    }
   };
 
   const handlePaymentResult = (order: OrderResponse) => {
@@ -760,6 +789,25 @@ export default function App() {
                         ))}
                     </select>
                   </div>
+                  {tableBill && (
+                    <div className="flex w-full flex-wrap items-center gap-2 border-t border-amber-200/70 pt-2 text-[11px] text-amber-950">
+                      <ReceiptText className="h-3.5 w-3.5" />
+                      <span>
+                        Open bill: <strong>{formatCurrency(tableBill.billTotal)}</strong> · {tableBill.orderCount} order(s)
+                      </span>
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 font-bold uppercase tracking-wide">
+                        {tableBill.status.replace("_", " ")}
+                      </span>
+                      {tableBill.status === "OPEN" && (
+                        <button
+                          onClick={() => void requestTableBill()}
+                          className="ml-auto rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-amber-700"
+                        >
+                          Request bill
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -316,3 +316,32 @@ export interface AuditLogEntry {
   details?: string;
   createdAt: string;
 }
+
+export interface TableSessionOrder {
+  orderId: number;
+  status: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  totalAmount: number;
+  createdAt: string;
+}
+
+export interface TableSessionRecord {
+  id: number;
+  tableId: number;
+  tableNumber: string;
+  restaurantId: number;
+  restaurantName: string;
+  status: 'OPEN' | 'BILL_REQUESTED' | 'SETTLED' | 'CANCELLED';
+  openedAt: string;
+  closedAt?: string | null;
+  billTotal: number;
+  paidTotal: number;
+  balanceDue: number;
+  orderCount: number;
+  pendingPaymentCount: number;
+  settlementMethod?: string | null;
+  settledAmount?: number | null;
+  settlementReference?: string | null;
+  orders: TableSessionOrder[];
+}
