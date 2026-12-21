@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChefHat, Clock, RefreshCw } from "lucide-react";
 import { apiService, type OrderResponse, type Restaurant } from "@/lib/api";
+import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { Badge, EmptyState, ErrorBanner, LoadingBlock, PageHeader, secondaryButtonClass } from "@/components/admin/ui";
 import { formatCurrency } from "@/lib/delivery";
 
@@ -63,9 +64,16 @@ export default function AdminKitchenPage() {
   useEffect(() => {
     if (restaurantId === null) return;
     void load(restaurantId);
-    const interval = window.setInterval(() => void load(restaurantId), 8000);
+    // WebSocket events refresh immediately; the interval is only a fallback.
+    const interval = window.setInterval(() => void load(restaurantId), 20000);
     return () => window.clearInterval(interval);
   }, [restaurantId, load]);
+
+  useOrderEvents((event) => {
+    if (restaurantId !== null && event.restaurantId === restaurantId) {
+      void load(restaurantId);
+    }
+  }, restaurantId !== null);
 
   const advance = async (order: OrderResponse) => {
     const next = NEXT_STATUS[order.status];
@@ -90,7 +98,7 @@ export default function AdminKitchenPage() {
     <div className="space-y-4">
       <PageHeader
         title="Kitchen display"
-        description="Live ticket board. Orders arrive from customer checkout and auto-refresh every 8 seconds."
+        description="Live ticket board. Orders arrive from customer checkout and refresh instantly over WebSocket, with polling as a fallback."
         actions={(
           <div className="flex items-center gap-2">
             <select

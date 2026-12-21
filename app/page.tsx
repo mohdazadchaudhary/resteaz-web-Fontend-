@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, PublicTableSession, Restaurant, Table, resolveImageUrl } from "@/lib/api";
 import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
 import { getAuthToken } from "@/lib/auth";
+import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { useRouter } from "next/navigation";
 import {
   QrCode,
@@ -246,6 +247,12 @@ export default function App() {
       window.clearInterval(interval);
     };
   }, [kdsRestaurantId, loadKdsOrders]);
+
+  useOrderEvents((event) => {
+    if (kdsRestaurantId !== null && event.restaurantId === kdsRestaurantId) {
+      void loadKdsOrders(kdsRestaurantId);
+    }
+  }, staffLoggedIn);
 
   useEffect(() => {
     if (fulfilmentRestaurantId !== null) return;
