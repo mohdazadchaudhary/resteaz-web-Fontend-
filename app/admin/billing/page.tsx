@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, ReceiptText } from "lucide-react";
 import { adminApi } from "@/lib/adminApi";
 import type { TableSessionRecord } from "@/lib/adminTypes";
+import { apiService, type Table } from "@/lib/api";
 import {
   Badge,
   Card,
@@ -43,6 +44,11 @@ export default function AdminBillingPage() {
   const [paymentMethod, setPaymentMethod] = useState("COUNTER");
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tables, setTables] = useState<Table[]>([]);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Record<number, number[]>>({});
+  const [settleOrderIds, setSettleOrderIds] = useState<number[] | null>(null);
+  const [transferring, setTransferring] = useState<TableSessionRecord | null>(null);
+  const [transferTableId, setTransferTableId] = useState<number | "">("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,6 +68,10 @@ export default function AdminBillingPage() {
     return () => window.clearInterval(interval);
   }, [load]);
 
+  useEffect(() => {
+    apiService.getAllTables().then(setTables).catch(() => undefined);
+  }, []);
+
   const requestBill = async (session: TableSessionRecord) => {
     try {
       await adminApi.requestTableBill(session.id);
@@ -75,8 +85,14 @@ export default function AdminBillingPage() {
     if (!settling) return;
     setBusy(true);
     try {
-      await adminApi.settleTableSession(settling.id, paymentMethod, reference.trim() || undefined);
+      if (settleOrderIds && settleOrderIds.length > 0) {
+        await adminApi.settleTableSessionOrders(
+          settling.id, settleOrderIds, paymentMethod, reference.trim() || undefined);
+      } else {
+        await adminApi.settleTableSession(settling.id, paymentMethod, reference.trim() || undefined);
+      }
       setSettling(null);
+      setSettleOrderIds(null);
       setReference("");
       await load();
     } catch (err) {
@@ -95,6 +111,33 @@ export default function AdminBillingPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not close the session.");
+    }
+  };
+
+  const toggleOrder = (sessionId: number, orderId: number) => {
+    setSelectedOrderIds((current) => {
+      const selected = current[sessionId] ?? [];
+      return {
+        ...current,
+        [sessionId]: selected.includes(orderId)
+          ? selected.filter((id) => id !== orderId)
+          : [...selected, orderId],
+      };
+    });
+  };
+
+  const transfer = async () => {
+    if (!transferring || transferTableId === "") return;
+    setBusy(true);
+    try {
+      await adminApi.transferTableSession(transferring.id, Number(transferTableId));
+      setTransferring(null);
+      setTransferTableId("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not transfer the session.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -168,15 +211,21 @@ export default function AdminBillingPage() {
 
               <ul className="mt-2 flex-1 space-y-1 text-[11px]">
                 {session.orders.length === 0 && <li className="text-stone-400">No active orders.</li>}
-                {session.orders.slice(0, 6).map((order) => (
-                  <li key={order.orderId} className="flex justify-between gap-2 text-stone-600">
-                    <span>#{order.orderId} · {order.status} · {order.paymentStatus}</span>
+                {session.orders.map((order) => (
+                  <li key={order.orderId} className="flex items-center justify-between gap-2 text-stone-600">
+                    <span className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        disabled={order.paymentStatus === "SUCCESS"}
+                        checked={(selectedOrderIds[session.id] ?? []).includes(order.orderId)}
+                        onChange={() => toggleOrder(session.id, order.orderId)}
+                        className="accent-stone-900"
+                      />
+                      #{order.orderId} · {order.status} · {order.paymentStatus}
+                    </span>
                     <span className="font-semibold text-stone-800">{formatCurrency(order.totalAmount)}</span>
                   </li>
                 ))}
-                {session.orders.length > 6 && (
-                  <li className="text-stone-400">+{session.orders.length - 6} more orders</li>
-                )}
               </ul>
 
               <p className="mt-2 text-[10px] text-stone-400">
@@ -197,15 +246,38 @@ export default function AdminBillingPage() {
                       Request bill
                     </button>
                   )}
+                  {(selectedOrderIds[session.id]?.length ?? 0) > 0 && (
+                    <button
+                      onClick={() => {
+                        setSettling(session);
+                        setSettleOrderIds(selectedOrderIds[session.id]);
+                        setPaymentMethod("COUNTER");
+                        setReference("");
+                      }}
+                      className={primaryButtonClass}
+                    >
+                      Settle selected ({(selectedOrderIds[session.id] ?? []).length})
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       setSettling(session);
+                      setSettleOrderIds(null);
                       setPaymentMethod("COUNTER");
                       setReference("");
                     }}
-                    className={primaryButtonClass}
+                    className={secondaryButtonClass}
                   >
                     Settle bill
+                  </button>
+                  <button
+                    onClick={() => {
+                      setTransferring(session);
+                      setTransferTableId("");
+                    }}
+                    className={secondaryButtonClass}
+                  >
+                    Transfer
                   </button>
                   <button onClick={() => void cancel(session)} className="rounded-lg px-2 py-1.5 text-[10px] font-semibold text-rose-600 hover:bg-rose-50">
                     Close
@@ -228,6 +300,15 @@ export default function AdminBillingPage() {
                 {settling.pendingPaymentCount} order(s) will be marked paid by this settlement.
               </p>
             )}
+            {settleOrderIds && (
+              <div className="flex justify-between border-t border-stone-200 pt-1">
+                <span>Selected orders</span>
+                <strong className="text-stone-900">
+                  {settleOrderIds.length} · {formatCurrency(settleOrderIds.reduce(
+                    (sum, id) => sum + (settling.orders.find((order) => order.orderId === id)?.totalAmount ?? 0), 0))}
+                </strong>
+              </div>
+            )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Payment method">
@@ -241,9 +322,37 @@ export default function AdminBillingPage() {
             </Field>
           </div>
           <div className="mt-4 flex justify-end gap-2">
-            <button onClick={() => setSettling(null)} className={secondaryButtonClass}>Cancel</button>
+            <button onClick={() => { setSettling(null); setSettleOrderIds(null); }} className={secondaryButtonClass}>Cancel</button>
             <button onClick={() => void settle()} disabled={busy} className={primaryButtonClass}>
               {busy ? "Settling…" : "Confirm settlement"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {transferring && (
+        <Modal title={`Transfer table ${transferring.tableNumber}`} onClose={() => setTransferring(null)}>
+          <p className="mb-3 text-xs text-stone-600">
+            Move session #{transferring.id} and all of its orders to another free table.
+          </p>
+          <Field label="Target table">
+            <select
+              value={transferTableId}
+              onChange={(event) => setTransferTableId(event.target.value === "" ? "" : Number(event.target.value))}
+              className={inputClass}
+            >
+              <option value="">Select a table</option>
+              {tables
+                .filter((table) => table.active && table.id !== transferring.tableId)
+                .map((table) => (
+                  <option key={table.id} value={table.id}>Table {table.tableNumber} · {table.restaurant.name}</option>
+                ))}
+            </select>
+          </Field>
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setTransferring(null)} className={secondaryButtonClass}>Cancel</button>
+            <button onClick={() => void transfer()} disabled={busy || transferTableId === ""} className={primaryButtonClass}>
+              {busy ? "Moving…" : "Transfer session"}
             </button>
           </div>
         </Modal>
