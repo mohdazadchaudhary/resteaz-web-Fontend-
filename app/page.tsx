@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
-import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OrderItemRequest, OrderRequest, OrderResponse, PublicTableSession, Restaurant, Table, resolveImageUrl } from "@/lib/api";
+import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OfferValidationResponse, OrderItemRequest, OrderRequest, OrderResponse, PublicTableSession, Restaurant, Table, resolveImageUrl } from "@/lib/api";
 import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
 import { getAuthToken } from "@/lib/auth";
 import { useOrderEvents } from "@/hooks/useOrderEvents";
@@ -94,6 +94,8 @@ export default function App() {
   const [deliveryQuote, setDeliveryQuote] = useState<DeliveryPricingQuote | null>(null);
   const [staffLoggedIn, setStaffLoggedIn] = useState(false);
   const [tableBill, setTableBill] = useState<PublicTableSession | null>(null);
+  const [offerCode, setOfferCode] = useState("");
+  const [offerValidation, setOfferValidation] = useState<OfferValidationResponse | null>(null);
 
   const loadTableBill = useCallback(async (qrToken: string) => {
     try {
@@ -278,7 +280,10 @@ export default function App() {
         * item.quantity, 0);
   }, [cart]);
 
-  const grandTotal = cartSubtotal + (orderMode === "delivery" && deliveryQuote ? deliveryQuote.finalFee : 0);
+  const offerDiscount = offerValidation?.valid ? offerValidation.discountAmount : 0;
+  const grandTotal = cartSubtotal
+    + (orderMode === "delivery" && deliveryQuote ? deliveryQuote.finalFee : 0)
+    - offerDiscount;
   const cartItemCount = cart.reduce((count, i) => count + i.quantity, 0);
   const restaurant = orderMode === "dine_in"
     ? selectedTable?.restaurant
@@ -299,6 +304,33 @@ export default function App() {
           : orderMode === "delivery"
             ? `Place Delivery Order (${formatCurrency(grandTotal)})`
             : `Place Pickup Order (${formatCurrency(grandTotal)})`;
+
+  useEffect(() => {
+    const code = offerCode.trim();
+    if (!code) {
+      setOfferValidation(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      apiService.validateOffer({
+        code,
+        orderSubtotal: cartSubtotal,
+        deliveryFee: orderMode === "delivery" ? deliveryQuote?.finalFee ?? 0 : 0,
+        fulfilment: orderMode === "dine_in" ? "DINE_IN" : orderMode === "delivery" ? "DELIVERY" : "PICKUP",
+      })
+        .then((validation) => {
+          if (active) setOfferValidation(validation);
+        })
+        .catch(() => {
+          if (active) setOfferValidation(null);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [offerCode, cartSubtotal, orderMode, deliveryQuote?.finalFee]);
 
   const handleOpenCustomization = (item: MenuItem) => {
     setSelectedAddOnIds([]);
@@ -356,6 +388,8 @@ export default function App() {
     setCart([]);
     setIsCartOpen(false);
     setIsOrderPlacedSuccess(true);
+    setOfferCode("");
+    setOfferValidation(null);
     void loadKdsOrders(order.restaurantId);
     if (selectedTable) void loadTableBill(selectedTable.qrToken);
   };
@@ -415,6 +449,10 @@ export default function App() {
       setOrderError("Select a restaurant for pickup.");
       return;
     }
+    if (offerCode.trim() && !offerValidation?.valid) {
+      setOrderError(offerValidation?.message ?? "The offer code is invalid.");
+      return;
+    }
     const unavailableItem = cart.find((entry) => {
       const currentItem = menuItems.find((item) => item.id === entry.menuItem.id) ?? entry.menuItem;
       return !currentItem.available || currentItem.category?.active === false;
@@ -453,6 +491,7 @@ export default function App() {
       destination: orderMode === "delivery" ? deliveryDestination : null,
       items,
       paymentMethod,
+      offerCode: offerValidation?.valid ? offerCode.trim() : null,
     });
     if (idempotencyKey.current?.fingerprint !== fingerprint) {
       idempotencyKey.current = { fingerprint, key: crypto.randomUUID() };
@@ -466,6 +505,7 @@ export default function App() {
             tableId: selectedTable!.id,
             fulfilment: "DINE_IN",
             paymentMethod,
+            offerCode: offerValidation?.valid ? offerCode.trim() : undefined,
             items,
           }
         : {
@@ -473,6 +513,7 @@ export default function App() {
             restaurantId: fulfilmentRestaurantId!,
             fulfilment: orderMode === "delivery" ? "DELIVERY" : "PICKUP",
             paymentMethod,
+            offerCode: offerValidation?.valid ? offerCode.trim() : undefined,
             items,
             ...(orderMode === "delivery" && deliveryDestination
               ? {
@@ -1571,6 +1612,32 @@ export default function App() {
                     )}
                   </section>
                 )}
+
+                {cart.length > 0 && (
+                  <section className="space-y-2 rounded-xl border border-stone-200 p-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-bold text-stone-900">Offer code</h4>
+                      {offerCode && (
+                        <button onClick={() => setOfferCode("")} className="text-[10px] font-semibold text-stone-400 underline">
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      value={offerCode}
+                      onChange={(event) => setOfferCode(event.target.value.toUpperCase())}
+                      placeholder="WELCOME10"
+                      className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs uppercase text-stone-900"
+                    />
+                    {offerValidation && (
+                      <p className={`text-[11px] font-medium ${offerValidation.valid ? "text-emerald-700" : "text-rose-700"}`}>
+                        {offerValidation.valid
+                          ? `${offerValidation.name ?? offerValidation.code}: -${formatCurrency(offerValidation.discountAmount)} applied`
+                          : offerValidation.message}
+                      </p>
+                    )}
+                  </section>
+                )}
               </div>
 
               {/* Drawer Footer Calculations & Checkout Button */}
@@ -1601,6 +1668,12 @@ export default function App() {
                           </div>
                         )}
                       </>
+                    )}
+                    {offerValidation?.valid && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Offer ({offerValidation.code})</span>
+                        <span className="font-semibold">-{formatCurrency(offerValidation.discountAmount)}</span>
+                      </div>
                     )}
                     <div className="flex justify-between text-sm font-extrabold text-stone-950 pt-2 border-t border-stone-200">
                       <span>Total Due</span>

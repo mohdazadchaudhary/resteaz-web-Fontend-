@@ -130,6 +130,7 @@ export interface OrderRequest {
   deliveryAddress?: string;
   deliveryLatitude?: number;
   deliveryLongitude?: number;
+  offerCode?: string;
   items: OrderItemRequest[];
 }
 
@@ -173,6 +174,9 @@ export interface OrderResponse {
   deliveryLatitude?: number | null;
   deliveryLongitude?: number | null;
   deliveryFee?: number | null;
+  offerCode?: string | null;
+  offerName?: string | null;
+  discountAmount?: number | null;
   totalAmount: number;
   createdAt: string;
   updatedAt: string;
@@ -336,6 +340,22 @@ export interface DeliveryPricingQuote {
   finalFee: number;
   currency: string;
   routingProvider: string;
+}
+
+export interface OfferValidationRequest {
+  code: string;
+  orderSubtotal: number;
+  deliveryFee?: number;
+  fulfilment?: string;
+}
+
+export interface OfferValidationResponse {
+  valid: boolean;
+  code: string;
+  name?: string | null;
+  type?: string | null;
+  discountAmount: number;
+  message: string;
 }
 
 class ApiService {
@@ -643,6 +663,13 @@ class ApiService {
 
   async getDeliveryQuote(request: DeliveryPricingRequest): Promise<DeliveryPricingQuote> {
     return this.request<DeliveryPricingQuote>('/api/delivery-pricing/quote', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async validateOffer(request: OfferValidationRequest): Promise<OfferValidationResponse> {
+    return this.request<OfferValidationResponse>('/api/offers/validate', {
       method: 'POST',
       body: JSON.stringify(request),
     });

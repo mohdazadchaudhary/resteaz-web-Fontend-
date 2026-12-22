@@ -345,3 +345,37 @@ export interface TableSessionRecord {
   settlementReference?: string | null;
   orders: TableSessionOrder[];
 }
+
+export interface Offer {
+  id: number;
+  code: string;
+  name: string;
+  description?: string;
+  type: 'PERCENTAGE' | 'FLAT_AMOUNT' | 'FREE_DELIVERY';
+  value: number;
+  minimumOrderAmount: number;
+  maximumDiscount?: number | null;
+  validFrom?: string | null;
+  validTo?: string | null;
+  active: boolean;
+  usageLimit?: number | null;
+  usedCount: number;
+  applicableFulfilment?: string | null;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface OfferRequest {
+  code: string;
+  name: string;
+  description?: string;
+  type: string;
+  value: number;
+  minimumOrderAmount?: number;
+  maximumDiscount?: number | null;
+  validFrom?: string | null;
+  validTo?: string | null;
+  usageLimit?: number | null;
+  active?: boolean;
+  applicableFulfilment?: string | null;
+}
