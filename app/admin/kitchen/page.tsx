@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChefHat, Clock, RefreshCw } from "lucide-react";
+import { ChefHat, Clock, Flag, RefreshCw } from "lucide-react";
 import { apiService, type OrderResponse, type Restaurant } from "@/lib/api";
 import { useOrderEvents } from "@/hooks/useOrderEvents";
+import { sortKitchenOrders } from "@/lib/kitchen";
 import { Badge, EmptyState, ErrorBanner, LoadingBlock, PageHeader, secondaryButtonClass } from "@/components/admin/ui";
 import { formatCurrency } from "@/lib/delivery";
 
@@ -87,6 +88,26 @@ export default function AdminKitchenPage() {
     }
   };
 
+  const advanceItem = async (orderId: number, itemId: number, nextStatus: string) => {
+    try {
+      const updated = await apiService.updateOrderItemStatus(orderId, itemId, nextStatus);
+      setOrders((current) => current.map((entry) => entry.id === updated.id ? updated : entry));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the item.");
+    }
+  };
+
+  const setPriority = async (order: OrderResponse, priority: string) => {
+    try {
+      const updated = await apiService.updateOrderPriority(order.id, priority);
+      setOrders((current) => current.map((entry) => entry.id === updated.id ? updated : entry));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the priority.");
+    }
+  };
+
   const elapsedMinutes = (createdAt: string) => {
     if (now === 0) return 0;
     return Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000));
@@ -123,7 +144,8 @@ export default function AdminKitchenPage() {
 
       <div className="grid gap-4 xl:grid-cols-4">
         {COLUMNS.map((column) => {
-          const columnOrders = activeOrders.filter((order) => order.status === column.status);
+          const columnOrders = sortKitchenOrders(
+            activeOrders.filter((order) => order.status === column.status));
           return (
             <section key={column.status} className={`rounded-xl border border-t-4 border-stone-200 bg-white shadow-sm ${column.accent}`}>
               <header className="flex items-center justify-between border-b border-stone-100 px-3 py-2.5">
@@ -155,16 +177,55 @@ export default function AdminKitchenPage() {
                                 : "Pickup"}
                           </p>
                         </div>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${overdue ? "bg-rose-100 text-rose-700" : "bg-stone-100 text-stone-600"}`}>
-                          <Clock className="h-3 w-3" /> {minutes} min
-                        </span>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${overdue ? "bg-rose-100 text-rose-700" : "bg-stone-100 text-stone-600"}`}>
+                            <Clock className="h-3 w-3" /> {minutes} min
+                          </span>
+                          <button
+                            onClick={() => void setPriority(order,
+                              order.priority === "NORMAL" ? "HIGH"
+                                : order.priority === "HIGH" ? "URGENT" : "NORMAL")}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase transition ${
+                              order.priority === "URGENT"
+                                ? "bg-rose-600 text-white"
+                                : order.priority === "HIGH"
+                                  ? "bg-amber-500 text-white"
+                                  : "bg-stone-100 text-stone-500 hover:bg-stone-200"
+                            }`}
+                            title="Cycle priority"
+                          >
+                            <Flag className="h-2.5 w-2.5" /> {order.priority}
+                          </button>
+                        </div>
                       </div>
 
-                      <ul className="mt-2 space-y-1 border-t border-stone-100 pt-2">
+                      <ul className="mt-2 space-y-1.5 border-t border-stone-100 pt-2">
                         {order.items.map((item) => (
-                          <li key={item.menuItemId} className="flex justify-between gap-2 text-stone-700">
-                            <span><strong className="text-stone-900">{item.quantity}×</strong> {item.name}</span>
-                            <span className="text-stone-400">{formatCurrency(item.subtotal)}</span>
+                          <li key={item.id} className="text-stone-700">
+                            <div className="flex justify-between gap-2">
+                              <span><strong className="text-stone-900">{item.quantity}×</strong> {item.name}</span>
+                              <span className="text-stone-400">{formatCurrency(item.subtotal)}</span>
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5">
+                              <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                item.status === "READY"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : item.status === "PREPARING"
+                                    ? "bg-amber-100 text-amber-700"
+                                    : "bg-stone-100 text-stone-500"
+                              }`}>
+                                {item.status}
+                              </span>
+                              {item.status !== "READY" && (
+                                <button
+                                  onClick={() => void advanceItem(order.id, item.id,
+                                    item.status === "PENDING" ? "PREPARING" : "READY")}
+                                  className="text-[9px] font-bold text-stone-500 underline underline-offset-2 hover:text-stone-800"
+                                >
+                                  {item.status === "PENDING" ? "Start" : "Mark ready"}
+                                </button>
+                              )}
+                            </div>
                           </li>
                         ))}
                       </ul>

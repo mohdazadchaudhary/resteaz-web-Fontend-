@@ -138,11 +138,13 @@ export interface PaymentAttemptRequest {
 }
 
 export interface OrderItemResponse {
+  id: number;
   menuItemId: number;
   name: string;
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  status: string;
   addOns: OrderItemAddOnResponse[];
 }
 
@@ -160,6 +162,7 @@ export interface OrderResponse {
   tableId?: number | null;
   tableNumber?: string | null;
   fulfilment: 'DINE_IN' | 'DELIVERY' | 'PICKUP';
+  priority: 'NORMAL' | 'HIGH' | 'URGENT';
   status: string;
   paymentStatus: string;
   paymentMethod: 'COUNTER' | 'UPI';
@@ -559,6 +562,20 @@ class ApiService {
     return this.request<OrderResponse>(`/api/orders/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    });
+  }
+
+  async updateOrderItemStatus(orderId: number, itemId: number, status: string): Promise<OrderResponse> {
+    return this.request<OrderResponse>(`/api/orders/${orderId}/items/${itemId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  async updateOrderPriority(id: number, priority: string): Promise<OrderResponse> {
+    return this.request<OrderResponse>(`/api/orders/${id}/priority`, {
+      method: 'PATCH',
+      body: JSON.stringify({ priority }),
     });
   }
 
