@@ -85,7 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Growth",
     items: [
-      { label: "Offers & Discounts", icon: Percent, planned: true },
+      { label: "Offers & Discounts", icon: Percent, planned: false, href: "/admin/offers" },
       { href: "/admin/reports", label: "Reports & Analytics", icon: BarChart3 },
     ],
   },

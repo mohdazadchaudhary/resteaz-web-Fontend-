@@ -20,6 +20,8 @@ import type {
   HrOverview,
   InventorySummary,
   InventoryTransaction,
+  Offer,
+  OfferRequest,
   PaymentSummary,
   PayrollRecord,
   PayrollSummary,
@@ -178,6 +180,20 @@ export const adminApi = {
   // Audit
   getAuditLogs: (entityType?: string, limit = 100) =>
     request<AuditLogEntry[]>(`/api/admin/audit-logs${query({ entityType, limit })}`),
+
+  // Offers
+  getOffers: () => request<Offer[]>("/api/admin/offers"),
+  createOffer: (body: OfferRequest) =>
+    request<Offer>("/api/admin/offers", { method: "POST", body: JSON.stringify(body) }),
+  updateOffer: (id: number, body: OfferRequest) =>
+    request<Offer>(`/api/admin/offers/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  updateOfferStatus: (id: number, active: boolean) =>
+    request<Offer>(`/api/admin/offers/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ active }),
+    }),
+  deleteOffer: (id: number) =>
+    request<void>(`/api/admin/offers/${id}`, { method: "DELETE" }),
 
   // Table sessions and billing
   getTableSessions: (activeOnly = true) =>
