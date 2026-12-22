@@ -207,6 +207,16 @@ export const adminApi = {
       method: "POST",
       body: JSON.stringify({ paymentMethod, reference }),
     }),
+  settleTableSessionOrders: (id: number, orderIds: number[], paymentMethod: string, reference?: string) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}/settle-orders`, {
+      method: "POST",
+      body: JSON.stringify({ orderIds, paymentMethod, reference }),
+    }),
+  transferTableSession: (id: number, targetTableId: number) =>
+    request<TableSessionRecord>(`/api/admin/table-sessions/${id}/transfer`, {
+      method: "POST",
+      body: JSON.stringify({ targetTableId }),
+    }),
   cancelTableSession: (id: number) =>
     request<TableSessionRecord>(`/api/admin/table-sessions/${id}/cancel`, { method: "POST" }),
 

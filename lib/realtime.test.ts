@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderSocketUrl } from "./realtime";
+import { deliverySocketUrl, orderSocketUrl } from "./realtime";
 
 describe("orderSocketUrl", () => {
   it("converts http and https base URLs to ws and wss", () => {
@@ -17,5 +17,11 @@ describe("orderSocketUrl", () => {
   it("returns null without a token", () => {
     expect(orderSocketUrl(null, "http://localhost:8080")).toBeNull();
     expect(orderSocketUrl("", "http://localhost:8080")).toBeNull();
+  });
+
+  it("builds the delivery tracking socket url per order", () => {
+    expect(deliverySocketUrl(31, "http://localhost:8080"))
+      .toBe("ws://localhost:8080/ws/deliveries?orderId=31");
+    expect(deliverySocketUrl(null, "http://localhost:8080")).toBeNull();
   });
 });

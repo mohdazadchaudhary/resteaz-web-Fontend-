@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
-import { Card, PageHeader, primaryButtonClass } from "@/components/admin/ui";
+import { Card, PageHeader } from "@/components/admin/ui";
 
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -15,20 +15,36 @@ function daysAgo(days: number): string {
   return isoDate(date);
 }
 
+function ExportButtons({ base, params }: { base: string; params?: string }) {
+  const suffix = params ? `?${params}` : "";
+  const open = (extension: string) => {
+    window.open(`${API_BASE_URL}${base}.${extension}${suffix}`, "_blank", "noopener");
+  };
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {["csv", "pdf", "xlsx"].map((extension) => (
+        <button
+          key={extension}
+          onClick={() => open(extension)}
+          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[10px] font-bold uppercase text-stone-700 transition hover:bg-stone-50"
+        >
+          <Download className="h-3 w-3" /> {extension === "xlsx" ? "Excel" : extension}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function AdminReportsPage() {
   const [from, setFrom] = useState(daysAgo(29));
   const [to, setTo] = useState(isoDate(new Date()));
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
 
-  const download = (path: string) => {
-    window.open(`${API_BASE_URL}${path}`, "_blank", "noopener");
-  };
-
   return (
     <div className="space-y-4">
       <PageHeader
         title="Reports & exports"
-        description="CSV downloads generated from persisted records. Files open in Excel, Sheets or any spreadsheet tool."
+        description="CSV, PDF and Excel downloads generated from persisted records."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -42,16 +58,11 @@ export default function AdminReportsPage() {
               <span>To</span>
               <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="block rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs" />
             </label>
-            <button onClick={() => download(`/api/admin/reports/sales.csv?from=${from}&to=${to}`)} className={primaryButtonClass}>
-              <Download className="h-3.5 w-3.5" /> Download CSV
-            </button>
+            <ExportButtons base="/api/admin/reports/sales" params={`from=${from}&to=${to}`} />
           </div>
         </Card>
-
         <Card title="Inventory valuation" description="Grocery stock, unit price, stock value, expiry and low-stock flags.">
-          <button onClick={() => download("/api/admin/reports/inventory.csv")} className={primaryButtonClass}>
-            <Download className="h-3.5 w-3.5" /> Download CSV
-          </button>
+          <ExportButtons base="/api/admin/reports/inventory" />
         </Card>
 
         <Card title="Payroll register" description="Payslips with allowances, overtime, deductions, advances and status.">
@@ -60,9 +71,7 @@ export default function AdminReportsPage() {
               <span>Month</span>
               <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="block rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs" />
             </label>
-            <button onClick={() => download(`/api/admin/reports/payroll.csv?month=${month}`)} className={primaryButtonClass}>
-              <Download className="h-3.5 w-3.5" /> Download CSV
-            </button>
+            <ExportButtons base="/api/admin/reports/payroll" params={`month=${month}`} />
           </div>
         </Card>
 
@@ -72,17 +81,15 @@ export default function AdminReportsPage() {
               <span>Month</span>
               <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="block rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs" />
             </label>
-            <button onClick={() => download(`/api/admin/reports/attendance.csv?month=${month}`)} className={primaryButtonClass}>
-              <Download className="h-3.5 w-3.5" /> Download CSV
-            </button>
+            <ExportButtons base="/api/admin/reports/attendance" params={`month=${month}`} />
           </div>
         </Card>
       </div>
 
       <p className="flex items-start gap-2 rounded-lg border border-stone-200 bg-stone-100/60 px-3 py-2 text-[11px] text-stone-500">
         <FileSpreadsheet className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Reports are streamed from the backend as CSV. PDF/Excel formatting is not implemented yet; a spreadsheet
-        export covers the same data and can be printed or converted by the user.
+        The backend renders the same report table as CSV, PDF (OpenPDF) and Excel
+        (.xlsx via fastexcel). Every row comes from the database.
       </p>
     </div>
   );

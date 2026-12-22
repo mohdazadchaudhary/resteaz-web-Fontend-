@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, Clock, AlertCircle, X, ArrowLeft, Bike, MapPin, Phone } from "lucide-react";
 import { apiService, DeliveryResponse, OrderResponse } from "@/lib/api";
+import { useDeliveryEvents } from "@/hooks/useDeliveryEvents";
 import { formatDistance, formatDuration } from "@/lib/delivery";
 
 export default function OrderPage() {
@@ -16,40 +17,37 @@ export default function OrderPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    const refreshOrder = async () => {
+  const refreshOrder = useCallback(async () => {
+    try {
+      const orderData = await apiService.getOrderById(Number(orderId));
+      setOrder(orderData);
+      setError(null);
       try {
-        const orderData = await apiService.getOrderById(Number(orderId));
-        if (active) {
-          setOrder(orderData);
-          setError(null);
-        }
-        try {
-          const deliveryData = orderData.fulfilment === "DELIVERY"
-            ? await apiService.getDeliveryByOrder(orderData.id)
-            : null;
-          if (active) setDelivery(deliveryData);
-        } catch {
-          if (active) setDelivery(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Failed to load order');
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+        const deliveryData = orderData.fulfilment === "DELIVERY"
+          ? await apiService.getDeliveryByOrder(orderData.id)
+          : null;
+        setDelivery(deliveryData);
+      } catch {
+        setDelivery(null);
       }
-    };
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load order');
+    } finally {
+      setLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
     void refreshOrder();
     const interval = window.setInterval(() => void refreshOrder(), 5000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [orderId]);
+    return () => window.clearInterval(interval);
+  }, [refreshOrder]);
+
+  useDeliveryEvents(
+    order?.id ?? null,
+    () => void refreshOrder(),
+    order?.fulfilment === "DELIVERY",
+  );
 
   const getStatusIcon = (status: string) => {
     switch (status) {
