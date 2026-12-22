@@ -80,6 +80,16 @@ export default function AdminTablesPage() {
     }
   };
 
+  const handleActivateTable = async (table: Table) => {
+    try {
+      await apiService.updateTableStatus(table.id, { active: true });
+      showMessage('success', 'Table activated successfully');
+      loadData();
+    } catch {
+      showMessage('error', 'Failed to activate table');
+    }
+  };
+
   const handleViewQR = (table: Table) => {
     setSelectedTable(table);
     setShowQRModal(true);
@@ -182,12 +192,19 @@ export default function AdminTablesPage() {
                 <Download className="w-4 h-4" />
                 Download
               </button>
-              {table.active && (
+              {table.active ? (
                 <button
                   onClick={() => handleDeactivateTable(table)}
                   className="flex-1 flex items-center justify-center gap-2 bg-red-50 text-red-600 px-3 py-2 rounded-lg hover:bg-red-100 transition-colors"
                 >
                   Deactivate
+                </button>
+              ) : (
+                <button
+                  onClick={() => handleActivateTable(table)}
+                  className="flex-1 flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-2 rounded-lg hover:bg-emerald-100 transition-colors"
+                >
+                  Activate
                 </button>
               )}
             </div>

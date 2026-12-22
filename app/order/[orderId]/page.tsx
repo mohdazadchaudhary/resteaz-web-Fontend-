@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Clock, AlertCircle, X, ArrowLeft } from "lucide-react";
-import { apiService, OrderResponse } from "@/lib/api";
+import { CheckCircle2, Clock, AlertCircle, X, ArrowLeft, Bike, MapPin, Phone } from "lucide-react";
+import { apiService, DeliveryResponse, OrderResponse } from "@/lib/api";
+import { formatDistance, formatDuration } from "@/lib/delivery";
 
 export default function OrderPage() {
   const params = useParams();
@@ -11,6 +12,7 @@ export default function OrderPage() {
   const router = useRouter();
 
   const [order, setOrder] = useState<OrderResponse | null>(null);
+  const [delivery, setDelivery] = useState<DeliveryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,6 +24,14 @@ export default function OrderPage() {
         if (active) {
           setOrder(orderData);
           setError(null);
+        }
+        try {
+          const deliveryData = orderData.fulfilment === "DELIVERY"
+            ? await apiService.getDeliveryByOrder(orderData.id)
+            : null;
+          if (active) setDelivery(deliveryData);
+        } catch {
+          if (active) setDelivery(null);
         }
       } catch (err) {
         if (active) {
@@ -167,6 +177,50 @@ export default function OrderPage() {
             <p><span className="font-medium">Placed:</span> {new Date(order.createdAt).toLocaleString()}</p>
           </div>
         </div>
+
+        {delivery && (
+          <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-xl font-semibold text-gray-900">
+                <Bike className="h-5 w-5 text-amber-600" /> Delivery
+              </h2>
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+                {delivery.status.replace("_", " ")}
+              </span>
+            </div>
+            <div className="space-y-2 text-sm text-gray-600">
+              <p className="flex items-start gap-2">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                {delivery.destinationAddress}
+              </p>
+              <p className="flex items-center gap-2">
+                <Bike className="h-4 w-4 text-gray-400" />
+                {delivery.courierName ?? "Courier not assigned"}
+              </p>
+              {delivery.courierPhone && (
+                <p className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-gray-400" />
+                  {delivery.courierPhone}
+                </p>
+              )}
+              <p className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-gray-400" />
+                ETA {formatDuration(delivery.estimatedDurationSeconds)} ·{" "}
+                {formatDistance(delivery.plannedDistanceMeters)}
+              </p>
+              {delivery.dispatchedAt && (
+                <p className="text-xs text-gray-500">
+                  Dispatched {new Date(delivery.dispatchedAt).toLocaleString()}
+                </p>
+              )}
+              {delivery.deliveredAt && (
+                <p className="text-xs text-gray-500">
+                  Delivered {new Date(delivery.deliveredAt).toLocaleString()}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Order Status */}
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
