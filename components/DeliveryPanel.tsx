@@ -80,6 +80,8 @@ export default function DeliveryPanel({
   const [activeDeliveries, setActiveDeliveries] = useState<DeliveryResponse[]>([]);
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<number | null>(null);
   const [recalculating, setRecalculating] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeError, setGeocodeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (restaurantId === null) {
@@ -239,6 +241,27 @@ export default function DeliveryPanel({
     }
   };
 
+  const locateAddress = async () => {
+    if (!address.trim()) {
+      setGeocodeError("Type an address first.");
+      return;
+    }
+    setGeocoding(true);
+    try {
+      const results = await apiService.searchAddress(address, 1);
+      if (results.length === 0) {
+        setGeocodeError("No matching location found. Pick it on the map instead.");
+        return;
+      }
+      onDestinationChange({ latitude: results[0].latitude, longitude: results[0].longitude });
+      setGeocodeError(null);
+    } catch (error) {
+      setGeocodeError(errorMessage(error, "Address search is unavailable. Pick the location on the map."));
+    } finally {
+      setGeocoding(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="grid gap-2 md:grid-cols-2">
@@ -257,13 +280,26 @@ export default function DeliveryPanel({
         </label>
         <label className="space-y-1 text-[11px] font-semibold text-stone-600">
           <span>Delivery address</span>
-          <input
-            value={address}
-            onChange={(event) => onAddressChange(event.target.value)}
-            placeholder="Flat, building, street, area"
-            maxLength={500}
-            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-          />
+          <div className="flex gap-1.5">
+            <input
+              value={address}
+              onChange={(event) => onAddressChange(event.target.value)}
+              placeholder="Flat, building, street, area"
+              maxLength={500}
+              className="w-full flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+            />
+            <button
+              type="button"
+              onClick={() => void locateAddress()}
+              disabled={geocoding}
+              className="rounded-lg border border-stone-300 bg-white px-2.5 text-[10px] font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50"
+            >
+              {geocoding ? "…" : "Find"}
+            </button>
+          </div>
+          {geocodeError && (
+            <span className="block text-[10px] font-medium text-rose-600">{geocodeError}</span>
+          )}
         </label>
       </div>
 
@@ -279,6 +315,11 @@ export default function DeliveryPanel({
             onDestinationChange(point);
             setSelectingDestination(false);
             setSelectedDeliveryId(null);
+            if (!address.trim()) {
+              apiService.reverseGeocode(point.latitude, point.longitude)
+                .then((result) => onAddressChange(result.displayName))
+                .catch(() => undefined);
+            }
           }}
           onViewportChange={onViewportChange}
         />

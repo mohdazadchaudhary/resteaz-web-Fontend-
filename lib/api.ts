@@ -358,6 +358,13 @@ export interface OfferValidationResponse {
   message: string;
 }
 
+export interface GeocodingResult {
+  displayName: string;
+  latitude: number;
+  longitude: number;
+  type?: string | null;
+}
+
 class ApiService {
   private async request<T>(
     endpoint: string,
@@ -673,6 +680,18 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(request),
     });
+  }
+
+  async searchAddress(query: string, limit = 5): Promise<GeocodingResult[]> {
+    return this.request<GeocodingResult[]>(
+      `/api/geocoding/search?query=${encodeURIComponent(query)}&limit=${limit}`,
+    );
+  }
+
+  async reverseGeocode(latitude: number, longitude: number): Promise<GeocodingResult> {
+    return this.request<GeocodingResult>(
+      `/api/geocoding/reverse?latitude=${latitude}&longitude=${longitude}`,
+    );
   }
 }
 

@@ -28,7 +28,19 @@ export default function AdminSettingsPage() {
             <li>Serving tiles: use a compliant or self-hosted tile provider in production.</li>
             <li>Routing: the backend custom OSM road graph with Dijkstra (no frontend routing).</li>
             <li>Road data: imported from an OSM XML extract into PostgreSQL.</li>
+            <li>Geocoding: configurable provider (Nominatim by default); the map picker remains the fallback.</li>
           </ul>
+        </Card>
+
+        <Card title="Geocoding">
+          <p className="text-xs leading-relaxed text-stone-600">
+            Address search calls the backend, which forwards to the configured provider
+            (<code className="mx-1 rounded bg-stone-100 px-1">GEOCODING_PROVIDER</code>,
+            <code className="mx-1 rounded bg-stone-100 px-1">GEOCODING_BASE_URL</code>,
+            <code className="mx-1 rounded bg-stone-100 px-1">GEOCODING_USER_AGENT</code>).
+            Public Nominatim has strict usage limits - self-host it or use a commercial
+            provider in production. Details are in <code className="rounded bg-stone-100 px-1">resteaz-web/GEOCODING.md</code>.
+          </p>
         </Card>
 
         <Card title="Delivery pricing">

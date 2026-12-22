@@ -1,63 +1,48 @@
-# Geocoding integration (not implemented)
+# Geocoding
 
-RestEaz currently does **not** geocode addresses, and the delivery flow does not
-pretend to. This document records the current behavior and how to add a real
-geocoding service later without changing the rest of the delivery design.
+RestEaz uses a configurable geocoding provider to turn typed addresses into map
+coordinates. The map-based coordinate picker remains the source of truth and the
+fallback when geocoding is unavailable.
 
-## Current behavior
+## What is implemented
 
-- The customer types the delivery address in the delivery panel. It is stored
-  verbatim on the order (`deliveryAddress`) and on the delivery record.
-- Coordinates come from clicking the map (`deliveryLatitude` /
-  `deliveryLongitude`). The UI shows the selected coordinates and validates
-  their ranges before checkout.
-- The backend plans the route and calculates the fee from those coordinates.
-  It never guesses coordinates from the address text.
+- Backend `GeocodingService` with a `GeocodingProvider` interface and a
+  `NominatimGeocodingProvider` (OpenStreetMap Nominatim) implementation.
+- `GET /api/geocoding/search?query=<address>&limit=5` returns a list of
+  `{ displayName, latitude, longitude, type }`.
+- `GET /api/geocoding/reverse?latitude=<lat>&longitude=<lng>` returns one result.
+- Frontend delivery panel: the **Find** button next to the address field sets
+  the map destination from the first match. Clicking the map reverse-geocodes
+  and fills the address only when the field is empty.
+- If the provider fails, the API returns `503` and the UI tells the customer to
+  pick the location on the map; the existing manual flow keeps working.
 
-## Where geocoding would plug in
+## Configuration
 
-1. **Address search (forward geocoding)** - as the customer types an address,
-   call a geocoder and show suggestions; selecting one sets the map
-   destination and fills the address.
-2. **Reverse geocoding** - when the customer clicks the map, resolve the
-   coordinate to a human-readable address and pre-fill the address field
-   (the customer can still edit it).
+| Property | Environment variable | Default |
+|---|---|---|
+| `app.geocoding.enabled` | `GEOCODING_ENABLED` | `true` |
+| `app.geocoding.provider` | `GEOCODING_PROVIDER` | `nominatim` |
+| `app.geocoding.base-url` | `GEOCODING_BASE_URL` | `https://nominatim.openstreetmap.org` |
+| `app.geocoding.user-agent` | `GEOCODING_USER_AGENT` | `RestEaz-dev/1.0` |
 
-Both hooks belong in `components/DeliveryPanel.tsx`; no routing or pricing code
-changes are needed because those already consume coordinates.
+## Provider policy and production notes
 
-## Recommended architecture
+The public Nominatim instance has a usage policy: send a valid `User-Agent` with
+contact information, stay around one request per second, cache results and do
+not bulk-geocode. Set `GEOCODING_USER_AGENT` to something that identifies your
+deployment. For production, self-host Nominatim or use a commercial provider
+(Mapbox, Google, LocationIQ, …) by implementing `GeocodingProvider` and setting
+`app.geocoding.provider`.
 
-Do not call the geocoder directly from the browser with a secret API key.
-Expose a small backend facade instead, for example:
+## Privacy
 
-```
-POST /api/geocoding/search   { "query": "Bandra West Mumbai", "limit": 5 }
-POST /api/geocoding/reverse  { "latitude": 19.0607, "longitude": 72.8362 }
-```
+The typed address (or the selected coordinate for reverse lookups) is sent to the
+configured provider. Do not use geocoding for data you are not allowed to share
+with that provider.
 
-The backend can then use:
+## Testing
 
-- **Nominatim (OpenStreetMap)** - no key, but requires a descriptive
-  `User-Agent`, a public usage policy (max ~1 request/second, caching, no bulk
-  queries). Self-host it for production traffic.
-- **Mapbox Geocoding**, **Google Geocoding** or **LocationIQ** - API-key based,
-  better quality for Indian addresses, with quota/billing implications.
-
-Keep provider credentials in backend environment variables (never
-`NEXT_PUBLIC_*`), cache common queries, and add a timeout/fallback so checkout
-still works when the geocoder is down.
-
-## Data model
-
-No schema change is required to start: geocoding only fills the existing
-`deliveryAddress` and destination coordinates. If you later want to keep the
-geocoder's confidence/place id, add nullable columns to the order or delivery
-record rather than replacing the customer-entered address.
-
-## Testing checklist when it is added
-
-- Address suggestion selected -> coordinates and address both update.
-- Map click -> reverse-geocoded address is editable and coordinates win.
-- Geocoder timeout/failure -> manual address + map selection still works.
-- No API keys are present in the frontend bundle.
+`GeocodingServiceTest` covers query trimming, limit clamping, short queries,
+coordinate validation, provider failure (`503`) and the disabled mode. The
+Nominatim HTTP call itself is not unit tested; it is an external integration.
