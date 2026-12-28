@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LockKeyhole, Utensils } from "lucide-react";
+import OrgContact from "@/components/OrgContact";
 import { adminApi } from "@/lib/adminApi";
 import { getAuthToken, saveAuth } from "@/lib/auth";
 
@@ -105,7 +106,8 @@ export default function AdminLoginPage() {
           </p>
         </form>
 
-        <p className="mt-4 text-center text-[11px] text-stone-500">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center text-[11px] text-stone-500">
+          <OrgContact />
           <a
             href="https://www.linkedin.com/in/mohdazadchaudhary5/"
             target="_blank"
@@ -115,7 +117,7 @@ export default function AdminLoginPage() {
           >
             Developed by © Mohd Azad Chaudhary
           </a>
-        </p>
+        </div>
       </div>
     </div>
   );

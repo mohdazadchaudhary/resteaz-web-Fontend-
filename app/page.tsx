@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { apiService, AddOn, Category, DeliveryPricingQuote, MenuItem as ApiMenuItem, OfferValidationResponse, OrderItemRequest, OrderRequest, OrderResponse, PublicTableSession, Restaurant, Table, resolveImageUrl } from "@/lib/api";
 import { formatCurrency, formatDistance, validateDeliveryDestination, type Coordinate } from "@/lib/delivery";
 import { getAuthToken } from "@/lib/auth";
+import OrgContact from "@/components/OrgContact";
 import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { useRouter } from "next/navigation";
 import {
@@ -1811,7 +1812,8 @@ export default function App() {
               Staff / Admin console
             </a>
           </p>
-          <p className="text-[11px]">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px]">
+            <OrgContact />
             <a
               href="https://www.linkedin.com/in/mohdazadchaudhary5/"
               target="_blank"
@@ -1821,7 +1823,7 @@ export default function App() {
             >
               Developed by © Mohd Azad Chaudhary
             </a>
-          </p>
+          </div>
         </div>
       </footer>
     </div>

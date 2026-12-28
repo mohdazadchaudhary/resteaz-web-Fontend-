@@ -30,6 +30,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import OrgContact from "@/components/OrgContact";
 import { adminApi } from "@/lib/adminApi";
 import { clearAuth, getAuthUser, type AuthUser, type StaffRole } from "@/lib/auth";
 
@@ -294,7 +295,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           {children}
         </main>
 
-        <footer className="border-t border-stone-200 px-4 py-4 text-center text-[11px] text-stone-500 sm:px-6">
+        <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-stone-200 px-4 py-4 text-center text-[11px] text-stone-500 sm:px-6">
+          <OrgContact />
           <a
             href="https://www.linkedin.com/in/mohdazadchaudhary5/"
             target="_blank"

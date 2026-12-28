@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, AlertCircle, X, ArrowLeft, Bike, MapPin, Phone } f
 import { apiService, DeliveryResponse, OrderResponse } from "@/lib/api";
 import { useDeliveryEvents } from "@/hooks/useDeliveryEvents";
 import { formatDistance, formatDuration } from "@/lib/delivery";
+import OrgContact from "@/components/OrgContact";
 
 export default function OrderPage() {
   const params = useParams();
@@ -316,7 +317,8 @@ export default function OrderPage() {
         </div>
       </div>
 
-      <footer className="border-t border-stone-200 bg-white py-4 text-center text-[11px] text-stone-500">
+      <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-stone-200 bg-white px-4 py-4 text-center text-[11px] text-stone-500">
+        <OrgContact />
         <a
           href="https://www.linkedin.com/in/mohdazadchaudhary5/"
           target="_blank"
