@@ -104,6 +104,18 @@ export default function AdminLoginPage() {
             <code className="mx-1 rounded bg-stone-100 px-1">ADMIN_PASSWORD</code> configuration.
           </p>
         </form>
+
+        <p className="mt-4 text-center text-[11px] text-stone-500">
+          <a
+            href="https://www.linkedin.com/in/mohdazadchaudhary5/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Developed by © Mohd Azad Chaudhary on LinkedIn (opens in a new tab)"
+            className="rounded-sm font-semibold underline underline-offset-2 transition-colors hover:text-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+          >
+            Developed by © Mohd Azad Chaudhary
+          </a>
+        </p>
       </div>
     </div>
   );

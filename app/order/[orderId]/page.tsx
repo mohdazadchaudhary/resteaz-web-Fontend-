@@ -133,7 +133,7 @@ export default function OrderPage() {
   const isCancelled = order.status === 'CANCELLED';
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="flex min-h-screen flex-col bg-gray-50">
       {/* Header */}
       <div className="bg-white shadow-sm">
         <div className="max-w-4xl mx-auto px-4 py-4">
@@ -147,7 +147,7 @@ export default function OrderPage() {
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
         {/* Order Success Message */}
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
           <div className="flex items-center gap-3 mb-4">
@@ -315,6 +315,18 @@ export default function OrderPage() {
           <p className="text-sm text-gray-500">Order status updates automatically.</p>
         </div>
       </div>
+
+      <footer className="border-t border-stone-200 bg-white py-4 text-center text-[11px] text-stone-500">
+        <a
+          href="https://www.linkedin.com/in/mohdazadchaudhary5/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Developed by © Mohd Azad Chaudhary on LinkedIn (opens in a new tab)"
+          className="rounded-sm font-semibold underline underline-offset-2 transition-colors hover:text-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+        >
+          Developed by © Mohd Azad Chaudhary
+        </a>
+      </footer>
     </div>
   );
 }

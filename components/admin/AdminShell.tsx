@@ -293,6 +293,18 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-[1500px] flex-1 p-4 sm:p-6 lg:p-8">
           {children}
         </main>
+
+        <footer className="border-t border-stone-200 px-4 py-4 text-center text-[11px] text-stone-500 sm:px-6">
+          <a
+            href="https://www.linkedin.com/in/mohdazadchaudhary5/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Developed by © Mohd Azad Chaudhary on LinkedIn (opens in a new tab)"
+            className="rounded-sm font-semibold underline underline-offset-2 transition-colors hover:text-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+          >
+            Developed by © Mohd Azad Chaudhary
+          </a>
+        </footer>
       </div>
     </div>
   );
