@@ -70,6 +70,28 @@ attendance record and one payroll record. They are clearly test/demo records.
 - Bill splitting and transfer are covered by service tests; the billing dialogs
   were verified by typecheck/build, not a browser E2E run.
 
+## 3a. MVP completion verification (2026-12-28)
+
+Live backend (:8080) with PostgreSQL, scripted API scenarios:
+
+- Guest QR order placed without login; duplicate idempotency key returned the
+  same order id (no duplicate).
+- Unauthenticated order status PATCH → 401; CONFIRMED → PREPARING → READY shown
+  on public order GET; illegal READY → CONFIRMED → 409.
+- Second order joined the same table session; session bill matched the two new
+  orders (747.00); public bill request → BILL_REQUESTED; settlement closed the
+  session (SETTLED, 747.00).
+- Item marked unavailable rejected at checkout (400).
+- Delivery order created delivery #27 with no table session.
+- Invalid QR and restaurant/table mismatch → 400.
+- `sales.pdf` → HTTP 200 with `%PDF` magic.
+- Admin API without token → 401.
+
+Result: all app behaviours passed. One script assertion was wrong (it summed
+historical orders from earlier test sessions instead of the current session's
+orders); the app's session bill and settlement amounts matched the two orders
+placed in that run.
+
 ## 4. Demo recordings
 
 - `demo-videos/resteaz-admin-demo.mkv` (~94 s)

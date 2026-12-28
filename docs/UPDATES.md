@@ -3,6 +3,39 @@
 Chronological log of changes to RestEaz. Timestamps are local to the development
 machine (Asia/Kolkata, UTC+05:30).
 
+## 2026-12-28 22:00 (+05:30) - MVP completion audit and live verification
+
+### Audit
+
+- Re-ran backend tests (128 pass) and frontend checks (14 tests, typecheck,
+  production build, lint: 0 errors).
+- Reviewed auth/roles (`SecurityConfig`), server-side order validation and
+  idempotency, table-session grouping and settlement, menu availability,
+  KDS status transitions, delivery workflow and report downloads.
+- Added `RESTEAZ_MVP_COMPLETION_REPORT.md` with completed/incomplete features,
+  security notes, deployment blockers and manual configuration.
+
+### Live verification (backend on :8080, live PostgreSQL)
+
+- Guest QR order placed without login; same idempotency key returned the same
+  order (no duplicate).
+- Unauthenticated status change rejected (401); kitchen flow
+  PENDING → CONFIRMED → PREPARING → READY reflected on customer GET; illegal
+  READY → CONFIRMED rejected (409).
+- Second order joined the same table session; session bill (747.00) matched the
+  two orders; public bill request worked; staff settlement closed the session
+  and recorded 747.00.
+- Item marked unavailable was rejected at checkout (400).
+- Delivery order created a delivery (27) with no table session; invalid QR and
+  restaurant/table mismatch rejected (400).
+- Reports: `sales.pdf` returned HTTP 200 with `%PDF`.
+
+### Notes
+
+- Backend `application.properties` still ships dev defaults (Postgres
+  `postgres/root`, `admin/admin123`, mock payments, permissive CORS). These are
+  documented as deployment blockers in the completion report.
+
 ## 2026-12-22 21:32 (+05:30) - PBF import, PDF/Excel reports, bill splitting/transfer, delivery push
 
 ### OSM PBF import
