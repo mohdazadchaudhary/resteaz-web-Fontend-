@@ -1,3 +1,5 @@
+> **Historical snapshot — not current documentation.** This file predates the 2026-12-28 documentation upgrade and is kept for project history. Some gaps or limitations it lists have since been implemented. See the repository [README](../README.md) for the current, source-verified state.
+
 # RestEaz Project Context (handoff)
 
 Updated: 2026-12-07 19:04 (+05:30)

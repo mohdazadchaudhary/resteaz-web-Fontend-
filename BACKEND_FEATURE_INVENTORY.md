@@ -1,3 +1,5 @@
+> **Historical snapshot — not current documentation.** This static review predates the 2026-12-28 documentation upgrade and is kept for project history. Some gaps or limitations it lists have since been implemented. See the repository [README](README.md) for the current, source-verified state.
+
 # Backend Feature Inventory
 
 **Scope:** Static review of the frontend and neighboring Spring Boot backend source. No services or database were run as part of this review.

@@ -628,44 +628,9 @@ class ApiService {
     return this.request<RoadNetwork>(`/api/routing/network${query}`);
   }
 
-  // Delivery APIs
-  async createDelivery(request: DeliveryRequest): Promise<DeliveryResponse> {
-    return this.request<DeliveryResponse>('/api/deliveries', {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
-  }
-
-  async getDelivery(id: number): Promise<DeliveryResponse> {
-    return this.request<DeliveryResponse>(`/api/deliveries/${id}`);
-  }
-
+  // Delivery APIs (customer tracking and quote only; dispatch methods live in adminApi)
   async getDeliveryByOrder(orderId: number): Promise<DeliveryResponse> {
     return this.request<DeliveryResponse>(`/api/deliveries/order/${orderId}`);
-  }
-
-  async getRestaurantDeliveries(restaurantId: number): Promise<DeliveryResponse[]> {
-    return this.request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`);
-  }
-
-  async getActiveDeliveries(): Promise<DeliveryResponse[]> {
-    return this.request<DeliveryResponse[]>('/api/deliveries/active');
-  }
-
-  async updateDeliveryStatus(
-    id: number,
-    request: DeliveryStatusRequest
-  ): Promise<DeliveryResponse> {
-    return this.request<DeliveryResponse>(`/api/deliveries/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify(request),
-    });
-  }
-
-  async recalculateDeliveryRoute(id: number): Promise<DeliveryResponse> {
-    return this.request<DeliveryResponse>(`/api/deliveries/${id}/recalculate`, {
-      method: 'POST',
-    });
   }
 
   async getDeliveryQuote(request: DeliveryPricingRequest): Promise<DeliveryPricingQuote> {

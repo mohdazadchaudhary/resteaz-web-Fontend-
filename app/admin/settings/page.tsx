@@ -27,7 +27,7 @@ export default function AdminSettingsPage() {
             <li>Map rendering: MapLibre GL JS with OpenStreetMap raster tiles.</li>
             <li>Serving tiles: use a compliant or self-hosted tile provider in production.</li>
             <li>Routing: the backend custom OSM road graph with Dijkstra (no frontend routing).</li>
-            <li>Road data: imported from an OSM XML extract into PostgreSQL.</li>
+            <li>Road data: imported from an OSM XML (`.osm`) or PBF (`.osm.pbf`) extract into PostgreSQL at startup.</li>
             <li>Geocoding: configurable provider (Nominatim by default); the map picker remains the fallback.</li>
           </ul>
         </Card>
@@ -58,27 +58,31 @@ export default function AdminSettingsPage() {
         <Card title="Payroll policy">
           <p className="text-xs leading-relaxed text-stone-600">
             Allowances, overtime pay and absence deductions are zero unless configured through
-            <code className="mx-1 rounded bg-stone-100 px-1">app.payroll.allowance-percent</code>,
-            <code className="mx-1 rounded bg-stone-100 px-1">app.payroll.overtime-hourly-rate</code> and
-            <code className="mx-1 rounded bg-stone-100 px-1">app.payroll.absence-deduction-per-day</code>.
+            <code className="mx-1 rounded bg-stone-100 px-1">PAYROLL_ALLOWANCE_PERCENT</code>,
+            <code className="mx-1 rounded bg-stone-100 px-1">PAYROLL_OVERTIME_HOURLY_RATE</code> and
+            <code className="mx-1 rounded bg-stone-100 px-1">PAYROLL_ABSENCE_DEDUCTION_PER_DAY</code>.
             The system never invents a deduction policy.
           </p>
         </Card>
 
         <Card title="Security">
           <p className="text-xs leading-relaxed text-stone-600">
-            The API is currently open (no login) and the admin console is not protected by
-            authentication or role checks. This is a known limitation and must be resolved before
-            production. Payment provider credentials stay in backend environment variables.
+            Staff sign in at <code className="mx-1 rounded bg-stone-100 px-1">/admin/login</code> with a
+            backend-issued bearer token kept in tab-scoped <code className="mx-1 rounded bg-stone-100 px-1">sessionStorage</code>.
+            The backend enforces role checks for <strong>ADMIN</strong>, <strong>MANAGER</strong> and{" "}
+            <strong>KITCHEN</strong>; the sidebar hides modules the role cannot use. Order queues,
+            kitchen actions, billing, reports and staff management require authentication. Payment
+            provider secrets stay in backend environment variables and are never sent to the browser.
           </p>
         </Card>
 
         <Card title="Known gaps">
           <ul className="list-inside list-disc space-y-1 text-xs text-stone-600">
-            <li>No authentication / RBAC or table sessions yet.</li>
-            <li>Offers & discounts are not implemented.</li>
-            <li>Reports are CSV only (no PDF/Excel formatting).</li>
-            <li>Realtime push is not implemented; KDS and delivery views poll.</li>
+            <li>UPI payments use the backend mock provider until a real Razorpay integration is added.</li>
+            <li>No rate limiting or login lockout; backend CORS currently allows all origins.</li>
+            <li>Large admin lists are not paginated, and there are no customer accounts.</li>
+            <li>Delivery tracking shows status and route snapshots; couriers do not stream live GPS.</li>
+            <li>Realtime WebSocket updates are active, with REST polling as a fallback.</li>
           </ul>
         </Card>
       </div>

@@ -7,14 +7,11 @@ import {
   Clock,
   MapPin,
   Navigation,
-  RefreshCw,
   Trash2,
-  Truck,
 } from "lucide-react";
 import {
   apiService,
   type DeliveryPricingQuote,
-  type DeliveryResponse,
   type Restaurant,
   type RouteResult,
 } from "@/lib/api";
@@ -38,24 +35,11 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function statusClasses(status: DeliveryResponse["status"]): string {
-  switch (status) {
-    case "DELIVERED":
-      return "bg-emerald-100 text-emerald-800";
-    case "CANCELLED":
-      return "bg-rose-100 text-rose-800";
-    case "EN_ROUTE":
-    case "PICKED_UP":
-      return "bg-blue-100 text-blue-800";
-    default:
-      return "bg-amber-100 text-amber-800";
-  }
-}
-
 /**
- * Delivery planning panel: restaurant pickup, map-based destination selection,
- * backend route preview, fee breakdown and the active delivery tracker. All
- * routing and pricing values come from the backend APIs.
+ * Customer delivery planning panel: restaurant pickup, map-based destination
+ * selection, backend route preview and fee breakdown. All routing and pricing
+ * values come from the backend APIs. Staff dispatch controls live in the admin
+ * Delivery Management page.
  */
 export default function DeliveryPanel({
   restaurants,
@@ -77,9 +61,6 @@ export default function DeliveryPanel({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [selectingDestination, setSelectingDestination] = useState(false);
   const { network, onViewportChange } = useRoadNetwork();
-  const [activeDeliveries, setActiveDeliveries] = useState<DeliveryResponse[]>([]);
-  const [selectedDeliveryId, setSelectedDeliveryId] = useState<number | null>(null);
-  const [recalculating, setRecalculating] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
 
@@ -177,69 +158,12 @@ export default function DeliveryPanel({
     };
   }, [restaurantId, destination, cartSubtotal, onQuoteChange]);
 
-  useEffect(() => {
-    if (restaurantId === null) {
-      setActiveDeliveries([]);
-      return;
-    }
-    let active = true;
-    const load = () => {
-      apiService.getActiveDeliveries()
-        .then((deliveries) => {
-          if (active) {
-            setActiveDeliveries(
-              deliveries.filter((delivery) => delivery.restaurantId === restaurantId),
-            );
-          }
-        })
-        .catch(() => undefined);
-    };
-    load();
-    const interval = window.setInterval(load, 15000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [restaurantId]);
-
-  const selectedDelivery =
-    activeDeliveries.find((delivery) => delivery.id === selectedDeliveryId) ?? null;
-
-  const displayPickup = selectedDelivery
-    ? selectedDelivery.geometry[0] ?? pickup
-    : pickup;
-  const displayDestination = selectedDelivery
-    ? {
-        latitude: selectedDelivery.destinationLatitude,
-        longitude: selectedDelivery.destinationLongitude,
-      }
-    : destination;
-  const displayGeometry = selectedDelivery
-    ? selectedDelivery.geometry
-    : routePreview?.geometry ?? [];
-  const displayDistance = selectedDelivery
-    ? selectedDelivery.plannedDistanceMeters
-    : routePreview?.distanceMeters ?? quote?.distanceMeters ?? null;
-  const displayDuration = selectedDelivery
-    ? selectedDelivery.estimatedDurationSeconds
-    : routePreview?.durationSeconds ?? quote?.durationSeconds ?? null;
-  const displayProvider = selectedDelivery
-    ? selectedDelivery.routingProvider
-    : routePreview?.provider ?? quote?.routingProvider ?? null;
-
-  const handleRecalculate = async () => {
-    if (!selectedDelivery) return;
-    setRecalculating(true);
-    try {
-      const updated = await apiService.recalculateDeliveryRoute(selectedDelivery.id);
-      setActiveDeliveries((current) =>
-        current.map((delivery) => (delivery.id === updated.id ? updated : delivery)));
-    } catch (error) {
-      setRouteError(errorMessage(error, "Could not recalculate the delivery route."));
-    } finally {
-      setRecalculating(false);
-    }
-  };
+  const displayPickup = pickup;
+  const displayDestination = destination;
+  const displayGeometry = routePreview?.geometry ?? [];
+  const displayDistance = routePreview?.distanceMeters ?? quote?.distanceMeters ?? null;
+  const displayDuration = routePreview?.durationSeconds ?? quote?.durationSeconds ?? null;
+  const displayProvider = routePreview?.provider ?? quote?.routingProvider ?? null;
 
   const locateAddress = async () => {
     if (!address.trim()) {
@@ -310,11 +234,10 @@ export default function DeliveryPanel({
           destination={displayDestination}
           routeGeometry={displayGeometry}
           network={network}
-          selectingDestination={selectingDestination && !selectedDelivery}
+          selectingDestination={selectingDestination}
           onDestinationSelect={(point) => {
             onDestinationChange(point);
             setSelectingDestination(false);
-            setSelectedDeliveryId(null);
             if (!address.trim()) {
               apiService.reverseGeocode(point.latitude, point.longitude)
                 .then((result) => onAddressChange(result.displayName))
@@ -323,7 +246,7 @@ export default function DeliveryPanel({
           }}
           onViewportChange={onViewportChange}
         />
-        {selectingDestination && !selectedDelivery && (
+        {selectingDestination && (
           <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg bg-stone-900/85 px-3 py-1.5 text-[11px] font-semibold text-white">
             Click the map to set the delivery location
           </div>
@@ -382,7 +305,7 @@ export default function DeliveryPanel({
         </p>
       )}
 
-      {quote && !selectedDelivery && (
+      {quote && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
           <div className="flex items-center justify-between font-bold text-amber-950">
             <span className="flex items-center gap-1.5">
@@ -421,63 +344,6 @@ export default function DeliveryPanel({
         </div>
       )}
 
-      {activeDeliveries.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-stone-200 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-              <Truck className="h-4 w-4 text-amber-600" /> Active deliveries
-            </h4>
-            <select
-              value={selectedDelivery?.id ?? ""}
-              onChange={(event) =>
-                setSelectedDeliveryId(event.target.value ? Number(event.target.value) : null)}
-              className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-[11px] font-medium text-stone-900"
-            >
-              <option value="">Current destination</option>
-              {activeDeliveries.map((delivery) => (
-                <option key={delivery.id} value={delivery.id}>
-                  #{delivery.id} · {delivery.status}
-                </option>
-              ))}
-            </select>
-          </div>
-          {selectedDelivery && (
-            <div className="grid gap-2 text-[11px] text-stone-600 sm:grid-cols-[1fr_auto]">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span>Status</span>
-                  <span className={`rounded-full px-2 py-0.5 font-bold ${statusClasses(selectedDelivery.status)}`}>
-                    {selectedDelivery.status}
-                  </span>
-                </div>
-                <div>
-                  Courier:{" "}
-                  <strong className="text-stone-900">
-                    {selectedDelivery.courierName ?? "Unassigned"}
-                  </strong>
-                  {selectedDelivery.courierPhone ? ` · ${selectedDelivery.courierPhone}` : ""}
-                </div>
-                <div>
-                  Order: {selectedDelivery.orderId ? `#${selectedDelivery.orderId}` : "standalone"} ·
-                  ETA {formatDuration(selectedDelivery.estimatedDurationSeconds)} ·{" "}
-                  {formatDistance(selectedDelivery.plannedDistanceMeters)}
-                </div>
-              </div>
-              <div className="flex items-start">
-                <button
-                  type="button"
-                  onClick={handleRecalculate}
-                  disabled={recalculating}
-                  className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${recalculating ? "animate-spin" : ""}`} />
-                  Recalculate
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

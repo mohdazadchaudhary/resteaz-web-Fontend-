@@ -77,7 +77,7 @@ Everything is rendered from data fetched from the RestEaz backend. Prices, disco
 ### Delivery map
 - MapLibre GL JS map with OpenStreetMap raster tiles, pickup and destination markers, backend route geometry and the road network for the current viewport.
 - Address search via the backend geocoding endpoints (**Find** button); clicking the map sets the destination and, when the address field is empty, reverse-geocodes to fill it.
-- Route preview and delivery pricing quote from backend APIs. When active deliveries exist, the panel also shows an **Active deliveries** dropdown and a **Recalculate** button (the button calls a staff-only backend endpoint — see [Known limitations](#known-limitations)).
+- Route preview and delivery pricing quote from backend APIs. The customer panel is planning-only (pickup, destination, route and fee quote); staff dispatch controls (active-delivery list, courier assignment, status updates, route recalculation) live in the admin **Delivery Management** page.
 - Routes are **never computed in the browser**.
 
 ### Staff authentication and roles
@@ -229,7 +229,7 @@ Next.js `npm run build` lists **25 route entries**: 23 statically prerendered en
 | `/admin/delivery` | Delivery Management | ADMIN, MANAGER | Dispatch board with map, courier assignment, status progression, route recalculation |
 | `/admin/customers` | Customers | ADMIN, MANAGER | Customers grouped by phone from orders |
 | `/admin/payments` | Payments & Transactions | ADMIN, MANAGER | Payment attempts list (no provider signature) |
-| `/admin/reports` | Reports & Analytics | ADMIN, MANAGER | CSV/PDF/Excel export buttons for sales, inventory, payroll and attendance |
+| `/admin/reports` | Reports & Analytics | ADMIN, MANAGER | Authenticated CSV/PDF/Excel export buttons (fetched with bearer token, saved as blob) for sales, inventory, payroll and attendance |
 | `/admin/employees` | Employees & Staff | ADMIN | Employee profiles and status management |
 | `/admin/attendance` | Attendance | ADMIN | Daily attendance entry, overtime and monthly summaries |
 | `/admin/payroll` | Salary & Payroll | ADMIN | Payroll generation, payslips, mark paid, salary advances |
@@ -268,7 +268,7 @@ Navigation filtering is implemented in `components/admin/AdminShell.tsx`; the ba
 
 **Components**
 - `components/DeliveryMap.tsx` — MapLibre GL JS map with OpenStreetMap raster tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`, attribution shown). Registers the worker with `setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")` because Turbopack does not emit the MapLibre worker chunk. Draws pickup/destination markers, the backend route geometry and road-network edges; reports the viewport bounding box to the parent; in selection mode a map click sets the destination.
-- `components/DeliveryPanel.tsx` — address input with **Find** (forward geocode via `GET /api/geocoding/search`), map click destination with reverse geocoding (`GET /api/geocoding/reverse`) only when the address field is empty, pickup point resolution (`GET /api/restaurants/{id}/pickup-point`), route preview (`POST /api/routing/route`), delivery quote (`POST /api/delivery-pricing/quote`), active delivery list (`GET /api/deliveries/active`) and route recalculation (`POST /api/deliveries/{id}/recalculate`, staff-only on the backend). The component is used in the customer delivery mode; the admin Delivery Management page imports the same `DeliveryMap` component with its own controls.
+- `components/DeliveryPanel.tsx` — customer delivery planning: address input with **Find** (forward geocode via `GET /api/geocoding/search`), map click destination with reverse geocoding (`GET /api/geocoding/reverse`) only when the address field is empty, pickup point resolution (`GET /api/restaurants/{id}/pickup-point`), route preview (`POST /api/routing/route`) and delivery quote (`POST /api/delivery-pricing/quote`). It has no dispatch controls; the admin Delivery Management page imports the same `DeliveryMap` component and uses `adminApi` for active deliveries, status changes and route recalculation.
 - `hooks/useRoadNetwork.ts` — requests `GET /api/routing/network` for the current viewport, debounced by 400 ms; viewports wider than 0.2° in latitude or longitude are skipped so a city map does not fetch the entire imported network.
 - The admin **Delivery Management** page imports the same map dynamically and adds status transitions, courier name/phone updates and recalculation for deliveries of the selected restaurant.
 
@@ -347,16 +347,16 @@ Other polling intervals: admin Orders every 10 s, admin Kitchen every 20 s, inli
 | Delivery Management | Restaurant selector, delivery list with 15 s refresh, map with the selected delivery's route geometry and road network, courier name/phone inputs, next-status action, route recalculation | `/api/deliveries/**`, `/api/restaurants/{id}/pickup-point`, `/api/routing/network` |
 | Customers | Customers grouped by phone with order count, lifetime spend and last activity | `GET /api/admin/analytics/customers` |
 | Payments & Transactions | Payment attempts with method/provider/status (no provider signature) | `GET /api/admin/analytics/payments` |
-| Reports & Analytics | Date range / month selectors and CSV, PDF and Excel download buttons for sales, inventory, payroll and attendance | `/api/admin/reports/{sales,inventory,payroll,attendance}.{csv,pdf,xlsx}` (see [Known limitations](#known-limitations) about authentication on these downloads) |
+| Reports & Analytics | Date range / month selectors and CSV, PDF and Excel download buttons for sales, inventory, payroll and attendance; files are fetched with the staff bearer token and saved client-side as a blob (inline error on failure) | `GET /api/admin/reports/{sales,inventory,payroll,attendance}.{csv,pdf,xlsx}` via `adminApi.downloadReport` |
 | Employees & Staff | Employee list/create/edit and status changes | `/api/admin/employees/**` |
 | Attendance | Monthly attendance entry/upsert and summary | `/api/admin/attendance/**` |
 | Salary & Payroll | Payroll generation, payslips, summary/overview, mark paid, salary advances | `/api/admin/payroll/**` |
-| Settings | Staff users & roles card (ADMIN), API base URL, map/routing, geocoding, delivery pricing, payroll policy, security and known-gaps information cards | `/api/admin/users/**`, `/api/auth/**` |
+| Settings | Staff users & roles card (ADMIN), API base URL, map/routing, geocoding, delivery pricing, payroll policy, and current security and known-gaps information cards | `/api/admin/users/**`, `/api/auth/**` |
 | Audit Logs | Administrative audit trail with entity filter/limit | `GET /api/admin/audit-logs?entityType=&limit=` |
 
 Shared client modules:
-- `lib/api.ts` — customer-facing calls plus shared catalog/order/delivery/routing/pricing/geocoding methods; reads `NEXT_PUBLIC_API_URL` (fallback `http://localhost:8080`); attaches the stored bearer token automatically when present; `resolveImageUrl` resolves relative `/uploads/...` image paths against the API base URL; `readErrorMessage` extracts `message`/`error`/raw text from error responses.
-- `lib/adminApi.ts` + `lib/adminTypes.ts` — admin ERP calls and response types; keeps admin and customer surfaces separate.
+- `lib/api.ts` — customer-facing calls plus shared catalog/order/order-keyed delivery tracking/routing/pricing/geocoding methods; reads `NEXT_PUBLIC_API_URL` (fallback `http://localhost:8080`); attaches the stored bearer token automatically when present; `resolveImageUrl` resolves relative `/uploads/...` image paths against the API base URL; `readErrorMessage` extracts `message`/`error`/raw text from error responses. Staff-only delivery dispatch calls were removed from this customer surface.
+- `lib/adminApi.ts` + `lib/adminTypes.ts` — admin ERP calls and response types, including delivery dispatch reads/mutations and authenticated report downloads (`downloadReport`); keeps admin and customer surfaces separate.
 - `lib/auth.ts` — `sessionStorage` token/user helpers and `hasRole`.
 - `lib/delivery.ts` — coordinate validation, distance/duration/currency formatting and route bounding boxes (unit tested).
 - `lib/kitchen.ts` — priority-then-age kitchen sorting (unit tested).
@@ -400,7 +400,7 @@ resteaz-web/
 │       └── audit/page.tsx
 ├── components/
 │   ├── DeliveryMap.tsx             # MapLibre GL JS map (OSM tiles, worker)
-│   ├── DeliveryPanel.tsx           # Address search, map picker, route, quote, active deliveries
+│   ├── DeliveryPanel.tsx           # Customer address search, map picker, route preview, fee quote
 │   └── admin/
 │       ├── AdminAuthGate.tsx       # Client-side session gate
 │       ├── AdminShell.tsx          # Responsive collapsible sidebar shell
@@ -419,9 +419,12 @@ resteaz-web/
 ├── public/
 │   ├── maplibre/maplibre-gl-worker.mjs
 │   └── *.svg                       # Default Next.js icons
-├── docs/                           # Project reports and notes
+├── .env.example                    # Reference environment template (copy to .env.local)
+├── docs/                           # Historical reports and notes (see Related documentation)
 ├── GEOCODING.md                    # Geocoding implementation and provider notes
-├── BACKEND_FEATURE_INVENTORY.md    # Earlier static feature review (kept for history; may be stale)
+├── BACKEND_FEATURE_INVENTORY.md    # Historical static feature review (marked outdated; see README)
+├── CHANGELOG.md                    # Notable changes (see Unreleased section)
+├── CONTRIBUTING.md                 # Contribution workflow and checks
 ├── AGENTS.md / CLAUDE.md           # Repository working notes for contributors/agents
 ├── eslint.config.mjs
 ├── next.config.ts                  # Empty Next config (no custom headers/redirects)
@@ -454,7 +457,7 @@ cd resteaz-web-Fontend-
 npm install
 ```
 
-Create a local `.env.local` file (it is git-ignored by `.env*` in `.gitignore` and is not committed):
+Create a local `.env.local` file (copy the committed `.env.example`; `.env.local` is git-ignored by `.env*` in `.gitignore` and is not committed):
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8080
@@ -488,7 +491,7 @@ Only two public environment variables are read by the frontend code. Both are in
 
 Notes:
 
-- No `.env.example` file is committed in this repository; `.env.local` is strictly local. Do not commit `.env*` files.
+- `.env.example` is committed as a reference template with the two variables above; copy it to `.env.local` and adjust the values. `.env.local` and all other `.env*` files are git-ignored; only `.env.example` is tracked via a `.gitignore` exception.
 - `NEXT_PUBLIC_*` values are visible in the browser bundle — never put secrets in them.
 - No other environment variables are read by the application code (`process.env` usage is limited to the two above).
 - The Settings page displays the active `NEXT_PUBLIC_API_URL` for troubleshooting.
@@ -534,7 +537,7 @@ Latest local verification (2026-12-28):
 |---|---|
 | `npm test` | **3 test files, 14 tests passed** (Vitest 5.1.2) |
 | `npx tsc --noEmit` | Exit code 0 (no type errors) |
-| `npm run lint` | 0 errors, 37 warnings (mostly `react-hooks/set-state-in-effect` from data-loading effects and `@next/next/no-img-element` for menu/tray images) |
+| `npm run lint` | 0 errors, 36 warnings (mostly `react-hooks/set-state-in-effect` from data-loading effects and `@next/next/no-img-element` for menu/tray images) |
 | `npm run build` | Succeeded; 25 route entries compiled/prerendered (23 static, 2 dynamic: `/order/[orderId]`, `/table/[qrToken]`) |
 
 What the unit tests cover:
@@ -592,20 +595,16 @@ npm run start   # defaults to port 3000; set PORT to override
 
 - **`sessionStorage` tokens are accessible to JavaScript:** any XSS can read the staff token. There is no HttpOnly cookie session. Apply a strict Content-Security-Policy and keep dependencies updated.
 - **Client-side role filtering is UX, not a security boundary:** `AdminAuthGate` verifies authentication, not per-route roles. A signed-in `MANAGER` or `KITCHEN` user who types an admin-only URL directly may see the page shell, but backend API calls are still rejected with `403`. Only the `/admin` → `/admin/kitchen` redirect is enforced client-side for `KITCHEN`.
-- **Public customer pages:** there are no customer accounts. Order tracking and delivery reads are keyed by order ID and are public by design on the backend; anyone who knows an order ID can view its tracking page, including customer name/phone on the order response. Do not treat order IDs as secrets.
-- **Active deliveries visible in the customer delivery panel:** the delivery panel calls public `GET /api/deliveries/active` and lists every active delivery (ID, status, courier name/phone, ETA, distance) in a dropdown for any visitor. It also renders a **Recalculate** button; the backend restricts `POST /api/deliveries/{id}/recalculate` to `ADMIN`/`MANAGER`, so for a guest (or `KITCHEN` user) the request fails and the panel shows an error, while a staff session in the same tab can trigger it.
+- **Public customer pages:** there are no customer accounts. Order tracking (`GET /api/orders/{id}`) and order-keyed delivery tracking (`GET /api/deliveries/order/{orderId}`) are public by design on the backend; anyone who knows an order ID can view its tracking page, including customer name/phone and courier details. Dispatch delivery reads (`GET /api/deliveries/active`, `/restaurant/{id}`, `/{id}`) and mutations are staff-only. Do not treat order IDs as secrets.
 - **Map/geocoding third parties:** the browser loads tiles directly from `tile.openstreetmap.org` (the tile provider sees the user's IP and viewed coordinates). Typed addresses and reverse-geocoded coordinates are sent through the backend to the configured geocoding provider (Nominatim by default); see [GEOCODING.md](GEOCODING.md).
 - **No security headers configured:** `next.config.ts` is empty; there is no CSP, HSTS or frame policy in the app itself.
-- **Report downloads:** the Reports page opens `/api/admin/reports/*` URLs with `window.open` without an `Authorization` header. Because the backend requires a staff bearer token for `/api/admin/**`, those direct browser downloads receive `401`. See [Known limitations](#known-limitations).
+- **Report downloads:** the Reports page now fetches each export through `adminApi.downloadReport` with the staff bearer token and saves the returned blob; because the token lives in `sessionStorage`, downloads require an active staff sign-in in the same tab and fail with an inline error if the session expires. Provider secrets never reach the browser.
 - **Default backend credentials:** the backend's development admin (`admin` / `admin123`) must be changed for any shared deployment.
 
 ---
 
 ## Known limitations
 
-- **Staff controls visible in the customer delivery panel:** the customer checkout's `DeliveryPanel` shows the active-deliveries dropdown and a Recalculate button even though recalculation is an `ADMIN`/`MANAGER` action, so guests see a permission error if they press it. Move those controls into the admin Delivery Management page (or gate them by role).
-- **Report download buttons are unauthenticated:** `app/admin/reports/page.tsx` opens the export URL in a new tab with `window.open`; no bearer token is sent, so the backend responds `401`. The backend endpoints themselves support CSV/PDF/XLSX downloads when called with `Authorization: Bearer <token>` (for example via an API client). Fixing this requires fetching the file with the token and downloading the blob.
-- **Stale Settings page copy:** the **Security** and **Known gaps** cards in `app/admin/settings/page.tsx` still say the API has no login/RBAC, that table sessions and offers are not implemented, that reports are CSV only and that realtime push is not implemented. These statements are outdated — authentication/RBAC, table sessions, offers, PDF/XLSX reports and WebSocket updates are implemented in the code; treat those two cards as informational only until updated.
 - **Unused `socket.io-client` dependency:** declared in `package.json` but not imported anywhere; realtime uses the native WebSocket API.
 - **Legacy empty files:** `lib/custom_code/actions/index.dart` and `lib/custom_code/widgets/index.dart` are empty tracked files that are not part of the Next.js app.
 - **`NEXT_PUBLIC_APP_URL` has no fallback:** if unset, table QR codes encode `undefined/table/<token>`. It must be configured before building for QR features.
@@ -614,7 +613,7 @@ npm run start   # defaults to port 3000; set PORT to override
 - **OpenStreetMap public tiles in development/production default:** requires compliance with OSM's tile usage policy or a tile provider change.
 - **MapLibre worker is vendored:** upgrading `maplibre-gl` requires manually copying `node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs` to `public/maplibre/maplibre-gl-worker.mjs`.
 - **Unit tests only:** tests cover helper logic in `lib/`; there are no component or E2E tests and no CI workflow.
-- **Lint warnings:** 37 warnings currently reported (`set-state-in-effect`, `no-img-element`); the build does not fail on them, but they are not yet cleaned up.
+- **Lint warnings:** 36 warnings currently reported (`set-state-in-effect`, `no-img-element`); the build does not fail on them, but they are not yet cleaned up.
 - **Unpaginated admin tables:** customer, payment and order lists render everything returned by the backend; there is no client-side pagination.
 - **Demo/mock payments:** UPI flows depend on the backend mock provider (or a future real implementation); the UI shows a demo outcome selector only while the mock provider is active.
 
@@ -624,8 +623,6 @@ npm run start   # defaults to port 3000; set PORT to override
 
 Planned improvements (not implemented):
 
-- Fix report downloads to fetch with the bearer token and save files client-side (or use a signed download URL).
-- Refresh the Settings page cards to reflect implemented auth/RBAC, table sessions, offers, PDF/XLSX reports and WebSocket updates.
 - Remove unused `socket.io-client` and the empty `lib/custom_code` placeholder files.
 - Add component and end-to-end tests (for example Playwright flows for QR ordering, KDS updates and billing) and a CI workflow running `npm test`, `npx tsc --noEmit`, `npm run lint` and `npm run build`.
 - Clean up lint warnings and adopt `next/image` where appropriate.
@@ -648,15 +645,17 @@ Planned improvements (not implemented):
    npm run lint
    npm run build
    ```
-5. Do not commit `.env*` files, `.next/`, `node_modules/`, `*.tsbuildinfo` or local secrets. If you upgrade `maplibre-gl`, re-copy the worker file into `public/maplibre/`.
-6. Update this README and [GEOCODING.md](GEOCODING.md) when behaviour or configuration changes.
+5. Do not commit `.env*` files (except `.env.example`), `.next/`, `node_modules/`, `*.tsbuildinfo` or local secrets. If you upgrade `maplibre-gl`, re-copy the worker file into `public/maplibre/`.
+6. Update this README, [GEOCODING.md](GEOCODING.md) and [`CHANGELOG.md`](CHANGELOG.md) when behaviour or configuration changes. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full checklist.
 
 ---
 
 ## Related documentation
 
 - [GEOCODING.md](GEOCODING.md) — geocoding endpoints, map-picker fallback, provider configuration and Nominatim policy notes.
-- `docs/` — project context, PRD, system audit, updates, test and implementation reports. Some older review notes (including `BACKEND_FEATURE_INVENTORY.md` and sections of `docs/`) may describe earlier project states; prefer the source code, the backend README and this README when they disagree.
+- `docs/` and `BACKEND_FEATURE_INVENTORY.md` — historical project context, PRD, audit, updates, test and implementation reports; each carries a historical-snapshot banner. Prefer the source code, the backend README and this README when they disagree.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution checklist and local verification commands.
+- [`CHANGELOG.md`](CHANGELOG.md) — notable changes and the unreleased fix set.
 - Backend repository: [mohdazadchaudhary/resteaz-web-backend](https://github.com/mohdazadchaudhary/resteaz-web-backend) — API, WebSocket, database, security and deployment details.
 
 ---

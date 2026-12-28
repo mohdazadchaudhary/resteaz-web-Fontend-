@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
-import { API_BASE_URL } from "@/lib/api";
+import { adminApi } from "@/lib/adminApi";
 import { Card, PageHeader } from "@/components/admin/ui";
 
 function isoDate(date: Date): string {
@@ -17,20 +17,45 @@ function daysAgo(days: number): string {
 
 function ExportButtons({ base, params }: { base: string; params?: string }) {
   const suffix = params ? `?${params}` : "";
-  const open = (extension: string) => {
-    window.open(`${API_BASE_URL}${base}.${extension}${suffix}`, "_blank", "noopener");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const download = async (extension: string) => {
+    setBusy(extension);
+    setError(null);
+    try {
+      const { blob, filename } = await adminApi.downloadReport(`${base}.${extension}${suffix}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename ?? `resteaz-report.${extension}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download the report.");
+    } finally {
+      setBusy(null);
+    }
   };
+
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {["csv", "pdf", "xlsx"].map((extension) => (
-        <button
-          key={extension}
-          onClick={() => open(extension)}
-          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[10px] font-bold uppercase text-stone-700 transition hover:bg-stone-50"
-        >
-          <Download className="h-3 w-3" /> {extension === "xlsx" ? "Excel" : extension}
-        </button>
-      ))}
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {["csv", "pdf", "xlsx"].map((extension) => (
+          <button
+            key={extension}
+            onClick={() => void download(extension)}
+            disabled={busy !== null}
+            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[10px] font-bold uppercase text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3 w-3" />{" "}
+            {busy === extension ? "Saving…" : extension === "xlsx" ? "Excel" : extension}
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert" className="text-[10px] font-medium text-rose-600">{error}</p>}
     </div>
   );
 }

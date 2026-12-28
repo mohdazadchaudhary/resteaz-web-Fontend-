@@ -66,6 +66,30 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return text ? (JSON.parse(text) as T) : (undefined as T);
 }
 
+async function downloadFile(endpoint: string): Promise<{ blob: Blob; filename: string | null }> {
+  const token = getAuthToken();
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response));
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  let filename: string | null = null;
+  if (utf8Match) {
+    try {
+      filename = decodeURIComponent(utf8Match[1]);
+    } catch {
+      filename = utf8Match[1];
+    }
+  } else if (plainMatch) {
+    filename = plainMatch[1];
+  }
+  return { blob: await response.blob(), filename };
+}
+
 /**
  * Client for the admin ERP endpoints. Customer-facing calls stay in
  * lib/api.ts so the two surfaces remain separate.
@@ -220,9 +244,13 @@ export const adminApi = {
   cancelTableSession: (id: number) =>
     request<TableSessionRecord>(`/api/admin/table-sessions/${id}/cancel`, { method: "POST" }),
 
+  // Reports (authenticated downloads)
+  downloadReport: (endpoint: string) => downloadFile(endpoint),
+
   // Delivery
   getRestaurantDeliveries: (restaurantId: number) =>
-    request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`),  getActiveDeliveries: () => request<DeliveryResponse[]>("/api/deliveries/active"),
+    request<DeliveryResponse[]>(`/api/deliveries/restaurant/${restaurantId}`),
+  getActiveDeliveries: () => request<DeliveryResponse[]>("/api/deliveries/active"),
   updateDeliveryStatus: (id: number, body: DeliveryStatusRequest) =>
     request<DeliveryResponse>(`/api/deliveries/${id}/status`, {
       method: "PATCH",

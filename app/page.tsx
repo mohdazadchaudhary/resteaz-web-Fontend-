@@ -210,6 +210,12 @@ export default function App() {
   });
 
   const loadKdsOrders = useCallback(async (id: number) => {
+    if (!getAuthToken()) {
+      setOrders([]);
+      setKdsError(null);
+      setKdsLoading(false);
+      return;
+    }
     setKdsLoading(true);
     try {
       const restaurantOrders = await apiService.getRestaurantOrders(id);
@@ -241,14 +247,20 @@ export default function App() {
   }, [loadCustomerMenu]);
 
   useEffect(() => {
-    if (kdsRestaurantId === null) return;
+    if (kdsRestaurantId === null || !staffLoggedIn) {
+      if (!staffLoggedIn) {
+        setOrders([]);
+        setKdsError(null);
+      }
+      return;
+    }
     const initialRefresh = window.setTimeout(() => void loadKdsOrders(kdsRestaurantId), 0);
     const interval = window.setInterval(() => void loadKdsOrders(kdsRestaurantId), 8000);
     return () => {
       window.clearTimeout(initialRefresh);
       window.clearInterval(interval);
     };
-  }, [kdsRestaurantId, loadKdsOrders]);
+  }, [kdsRestaurantId, loadKdsOrders, staffLoggedIn]);
 
   useOrderEvents((event) => {
     if (kdsRestaurantId !== null && event.restaurantId === kdsRestaurantId) {
@@ -1106,7 +1118,7 @@ export default function App() {
               </p>
               {!staffLoggedIn && (
                 <p className="mt-1 text-[11px] font-semibold text-amber-400">
-                  Staff sign-in is required to change order status.{" "}
+                  Staff sign-in is required to view and change orders.{" "}
                   <a href="/admin/login" className="underline underline-offset-2">Sign in</a>
                 </p>
               )}

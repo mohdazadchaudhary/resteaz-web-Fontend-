@@ -1,3 +1,5 @@
+> **Historical snapshot — not current documentation.** This file predates the 2026-12-28 documentation upgrade and is kept for project history. Some gaps or limitations it lists have since been implemented. See the repository [README](../README.md) for the current, source-verified state.
+
 # RestEaz MVP Completion Report
 
 Date: 2026-12-28 (Asia/Kolkata)
